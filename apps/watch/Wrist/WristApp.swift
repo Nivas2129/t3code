@@ -8,12 +8,16 @@ struct WristApp: App {
     WindowGroup {
       NavigationStack {
         if let server {
-          ThreadsView(server: server, unpair: { Keychain.save(nil); self.server = nil })
+          TabView {
+            ThreadsView(server: server, unpair: { Keychain.save(nil); self.server = nil })
+            UsagePage(server: server)
+          }
+          .tabViewStyle(.verticalPage)
         } else {
           PairView { Keychain.save($0); server = $0 }
         }
       }
-      .tint(Theme.amber)    }
+      .tint(Theme.peach)    }
   }
 }
 
@@ -27,14 +31,9 @@ struct PairView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 10) {
-        Image(systemName: "hand.raised.fingers.spread.fill")
-          .font(.system(size: 26, weight: .bold)).foregroundStyle(.black)
-          .frame(width: 54, height: 54)
-          .background(Circle().fill(LinearGradient(colors: [Theme.amber, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)))
-          .shadow(color: Theme.amber.opacity(0.6), radius: 12)
-        Text("Wrist").font(.system(.title2, design: .rounded).weight(.heavy))
-        Text("Approve your agents\nfrom anywhere").font(.system(.footnote, design: .rounded))
-          .multilineTextAlignment(.center).foregroundStyle(.secondary)
+        Blob(mood: .calm, color: Theme.peach, size: 58)
+        Text("Hi, I'm Wrist!").font(Theme.rounded(.title3, .heavy))
+        Text("Let's meet your computer").font(Theme.rounded(.footnote, .regular)).foregroundStyle(.secondary)
 
         TextField("Pairing URL", text: $url).textContentType(.URL)
         TextField("Code (optional)", text: $code)
@@ -45,15 +44,15 @@ struct PairView: View {
             busy = false
           }
         } label: {
-          if busy { ProgressView() } else { Label("Pair", systemImage: "link").font(.system(.body, design: .rounded).weight(.bold)) }
+          if busy { ProgressView() } else { Text("Pair").font(Theme.rounded(.body, .bold)) }
         }
-        .buttonStyle(.borderedProminent).tint(Theme.amber).foregroundStyle(.black)
+        .buttonStyle(.borderedProminent).tint(Theme.peach).foregroundStyle(Theme.ink)
         .disabled(url.isEmpty || busy)
-        if let error { Text(error).font(.caption2).foregroundStyle(Theme.rose) }
+        if let error { Text(error).font(.caption2).foregroundStyle(Theme.pink) }
         Text("Run `t3 pair` on your computer.\nUnofficial · not affiliated with T3 Tools.")
-          .font(.system(size: 11)).multilineTextAlignment(.center).foregroundStyle(.tertiary)
+          .font(.system(size: 11, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(.tertiary)
       }
     }
-    .containerBackground(Theme.glow(Theme.amber), for: .navigation)
+    .containerBackground(Theme.glow(Theme.peach), for: .navigation)
   }
 }

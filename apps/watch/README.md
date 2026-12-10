@@ -8,7 +8,7 @@ It does three things:
 - Pair with a T3 Code server
 - List threads, with the ones waiting for approval first
 - Approve or deny a pending command, file change, or permission request
-- Show usage rings for each agent's plan limits: session in green, weekly in amber, extra windows in violet
+- Swipe up to see how much of each agent's plan is left, measured against its tightest limit
 - On Series 9 or later and Ultra 2, double-tap opens the thread that has waited longest. It never approves.
 
 ## Run it
