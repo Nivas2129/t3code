@@ -4,6 +4,7 @@ enum Theme {
   static let amber = Color(red: 1, green: 0.62, blue: 0.04)
   static let mint = Color(red: 0.2, green: 0.9, blue: 0.6)
   static let rose = Color(red: 1, green: 0.27, blue: 0.36)
+  static let violet = Color(red: 0.55, green: 0.5, blue: 1)
   static let ink = Color(red: 0.05, green: 0.05, blue: 0.09)
 
   static func glow(_ color: Color) -> LinearGradient {

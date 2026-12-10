@@ -85,13 +85,19 @@ struct Server: Codable {
 
   /// `decision` is `accept` or `decline`.
   func respond(threadID: String, requestID: String, decision: String) async throws {
-    try await dispatch([
+    _ = try await rpc("orchestration.dispatchCommand", [
       "type": "runtime-request.respond", "commandId": UUID().uuidString.lowercased(),
       "threadId": threadID, "requestId": requestID, "decision": decision,
     ])
   }
 
-  private func dispatch(_ command: [String: Any]) async throws {
+  /// Each agent's plan limits (session, weekly…) from `server.getConfig`. Agents with none are left out.
+  func usage() async throws -> [AgentUsage] {
+    let config = try await rpc("server.getConfig", [:]) as? [String: Any]
+    return (config?["providers"] as? [[String: Any]] ?? []).compactMap(AgentUsage.init)
+  }
+
+  private func rpc(_ tag: String, _ payload: [String: Any]) async throws -> Any? {
     var ticketRequest = authed("api/auth/websocket-ticket/rpc")
     ticketRequest.httpMethod = "POST"
     guard let ticket = try await Self.json(ticketRequest)["ticket"] as? String else { throw Failure.rpc("No socket ticket") }
@@ -100,17 +106,18 @@ struct Server: Codable {
     socketURL.scheme = baseURL.scheme == "https" ? "wss" : "ws"
     socketURL.queryItems = [.init(name: "orchestrationProtocol", value: "2"), .init(name: "wsTicket", value: ticket)]
     let socket = URLSession.shared.webSocketTask(with: socketURL.url!)
+    socket.maximumMessageSize = 8 << 20 // server.getConfig is ~200 KB; the 1 MB default is too tight.
     socket.resume()
     defer { socket.cancel(with: .normalClosure, reason: nil) }
 
-    let request: [String: Any] = ["_tag": "Request", "id": "1", "tag": "orchestration.dispatchCommand", "payload": command, "headers": []]
+    let request: [String: Any] = ["_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": []]
     try await socket.send(.string(String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)))
     while true {
       guard case let .string(text) = try await socket.receive(),
             let message = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
             message["_tag"] as? String == "Exit", let exit = message["exit"] as? [String: Any]
       else { continue }
-      if exit["_tag"] as? String == "Success" { return }
+      if exit["_tag"] as? String == "Success" { return exit["value"] }
       throw Failure.rpc("Server refused: \(String(describing: exit["cause"]).prefix(160))")
     }
   }
@@ -170,7 +177,43 @@ struct ThreadRow: Identifiable, Hashable {
     return ["failed", "interrupted"].contains(status) ? .failed : .done
   }
 
-  var updated: Date? { try? Date(updatedAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
+  var updated: Date? { Date.iso(updatedAt) }
+}
+
+struct AgentUsage: Identifiable {
+  struct Window: Identifiable {
+    let id: String
+    let kind: String
+    let label: String
+    let used: Double
+    let resetsAt: Date?
+  }
+
+  let id: String
+  let name: String
+  let windows: [Window]
+
+  init?(_ json: [String: Any]) {
+    guard json["enabled"] as? Bool != false, let id = json["instanceId"] as? String,
+          let raw = (json["usageLimits"] as? [String: Any])?["windows"] as? [[String: Any]], !raw.isEmpty
+    else { return nil }
+    self.id = id
+    name = json["displayName"] as? String ?? id
+    windows = raw.compactMap { window in
+      guard let id = window["id"] as? String, let used = window["usedPercent"] as? Double else { return nil }
+      return Window(
+        id: id, kind: window["kind"] as? String ?? "other", label: window["label"] as? String ?? id,
+        used: min(max(used / 100, 0), 1),
+        resetsAt: (window["resetsAt"] as? String).flatMap(Date.iso)
+      )
+    }
+  }
+}
+
+extension Date {
+  static func iso(_ text: String) -> Date? {
+    (try? Date(text, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601))
+  }
 }
 
 private extension String {

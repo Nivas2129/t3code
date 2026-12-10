@@ -6,17 +6,24 @@ struct ThreadsView: View {
   let unpair: () -> Void
   @State private var threads: [ThreadRow]?
   @State private var error: String?
+  @State private var usage: [AgentUsage] = []
+  @State private var usageFetched = Date.distantPast
   @Environment(\.scenePhase) private var phase
 
   var body: some View {
     List {
       Section { summary }.listRowBackground(Color.clear)
+      if !usage.isEmpty {
+        NavigationLink(value: Route.usage) { UsageStrip(usage: usage) }
+          .listRowBackground(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white.opacity(0.08)))
+      }
       if let error {
         Label(error, systemImage: "wifi.exclamationmark").font(.caption2).foregroundStyle(Theme.rose)
           .listRowBackground(Color.clear)
       }
       ForEach(sorted) { thread in
         NavigationLink(value: thread) { ThreadCell(thread: thread) }
+          .doubleTapTarget(thread.id == sorted.first(where: { $0.state == .needsApproval })?.id)
           .listRowBackground(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
               .fill(thread.state == .needsApproval ? Theme.amber.opacity(0.2) : .white.opacity(0.08))
@@ -31,6 +38,7 @@ struct ThreadsView: View {
     .navigationTitle("Wrist")
     .containerBackground(Theme.glow(waiting > 0 ? Theme.amber : .indigo), for: .navigation)
     .navigationDestination(for: ThreadRow.self) { ThreadView(server: server, thread: $0) }
+    .navigationDestination(for: Route.self) { _ in UsageView(server: server, usage: usage) }
     // ponytail: polls every 5s while visible; switch to orchestration.subscribeShell if battery matters.
     .task(id: phase) {
       while phase == .active, !Task.isCancelled {
@@ -46,11 +54,17 @@ struct ThreadsView: View {
     if threads == nil {
       ProgressView().frame(maxWidth: .infinity)
     } else if waiting > 0 {
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text("\(waiting)").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Theme.amber)
-          .contentTransition(.numericText())
-        Text(waiting == 1 ? "agent is\nwaiting for you" : "agents are\nwaiting for you")
-          .font(.system(.footnote, design: .rounded).weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text("\(waiting)").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Theme.amber)
+            .contentTransition(.numericText())
+          Text(waiting == 1 ? "agent is\nwaiting for you" : "agents are\nwaiting for you")
+            .font(.system(.footnote, design: .rounded).weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+        }
+        if #available(watchOS 11, *) {
+          Label("Double-tap to review", systemImage: "hand.tap.fill")
+            .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
+        }
       }
     } else {
       Label {
@@ -73,6 +87,11 @@ struct ThreadsView: View {
       }
       withAnimation(.snappy) { threads = fresh }
       error = nil
+      // Limits move slowly and getConfig is ~200 KB, so fetch them once a minute.
+      if Date.now.timeIntervalSince(usageFetched) > 60, let fresh = try? await server.usage() {
+        usageFetched = .now
+        withAnimation(.smooth) { usage = fresh }
+      }
     } catch Server.Failure.unauthorized {
       unpair() // Token expired or the computer revoked this watch.
     } catch { self.error = error.localizedDescription }

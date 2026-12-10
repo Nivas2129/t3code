@@ -8,6 +8,8 @@ It does three things:
 - Pair with a T3 Code server
 - List threads, with the ones waiting for approval first
 - Approve or deny a pending command, file change, or permission request
+- Show usage rings for each agent's plan limits: session in green, weekly in amber, extra windows in violet
+- On Series 9 or later and Ultra 2, double-tap opens the thread that has waited longest. It never approves.
 
 ## Run it
 
@@ -24,6 +26,7 @@ Keychain. Plain `http://` works only for local network and Tailscale addresses. 
 - Pairing: `POST /oauth/token`, which exchanges the pairing code for a bearer token
 - Thread list: `GET /api/orchestration/shell`, refreshed every 5 seconds while the app is open
 - Command text: `GET /api/orchestration/threads/:id/bounded`
+- Usage limits: `server.getConfig` over `/ws`, at most once a minute (the reply is about 200 KB)
 - Answer: a single `orchestration.dispatchCommand` call (`runtime-request.respond`) over `/ws`
 
 Not supported yet: notifications, replies, T3 Connect relay environments, and token renewal. The
