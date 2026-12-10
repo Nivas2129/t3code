@@ -8,11 +8,12 @@ struct Server: Codable {
   var token: String
 
   enum Failure: LocalizedError {
-    case badURL, http(Int, String), rpc(String), protocolMismatch
+    case badURL, unauthorized, http(Int), rpc(String), protocolMismatch
     var errorDescription: String? {
       switch self {
       case .badURL: "Enter the pairing URL, or a server URL and code."
-      case let .http(code, body): "HTTP \(code): \(body.prefix(120))"
+      case .unauthorized: "That pairing code was used or expired. Run t3 pair again."
+      case let .http(code): "Server error (\(code))."
       case let .rpc(message): message
       case .protocolMismatch: "This server speaks a different protocol version."
       }
@@ -124,15 +125,19 @@ struct Server: Codable {
   }
 
   private static func json(_ request: URLRequest) async throws -> [String: Any] {
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let data: Data, response: URLResponse
+    do { (data, response) = try await URLSession.shared.data(for: request) } catch let error as URLError {
+      throw Failure.rpc(error.code == .timedOut ? "Your computer isn't answering." : "Can't reach your computer.")
+    }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    guard (200..<300).contains(status) else { throw Failure.http(status, String(decoding: data, as: UTF8.self)) }
+    if status == 401 || (status == 400 && request.url?.path == "/oauth/token") { throw Failure.unauthorized }
+    guard (200..<300).contains(status) else { throw Failure.http(status) }
     return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
   }
 }
 
 struct ThreadRow: Identifiable, Hashable {
-  enum State { case needsApproval, running, idle }
+  enum State { case needsApproval, running, failed, done }
 
   let id: String
   let title: String
@@ -161,8 +166,11 @@ struct ThreadRow: Identifiable, Hashable {
 
   var state: State {
     if pendingRequestID != nil { return .needsApproval }
-    return ["preparing", "queued", "starting", "running", "waiting"].contains(status) ? .running : .idle
+    if ["preparing", "queued", "starting", "running", "waiting"].contains(status) { return .running }
+    return ["failed", "interrupted"].contains(status) ? .failed : .done
   }
+
+  var updated: Date? { try? Date(updatedAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
 }
 
 private extension String {

@@ -13,7 +13,7 @@ struct WristApp: App {
           PairView { Keychain.save($0); server = $0 }
         }
       }
-    }
+      .tint(Theme.amber)    }
   }
 }
 
@@ -25,23 +25,35 @@ struct PairView: View {
   @State private var busy = false
 
   var body: some View {
-    Form {
-      Section {
-        TextField("Pairing or server URL", text: $url).textContentType(.URL)
-        TextField("Code (if not in URL)", text: $code)
-      } footer: {
-        Text("Run `t3 pair` on your computer. Unofficial companion, not affiliated with T3 Tools.")
-      }
-      Button(busy ? "Pairing…" : "Pair") {
-        busy = true
-        Task {
-          do { onPaired(try await Server.pair(input: url, code: code)) } catch { self.error = error.localizedDescription }
-          busy = false
+    ScrollView {
+      VStack(spacing: 10) {
+        Image(systemName: "hand.raised.fingers.spread.fill")
+          .font(.system(size: 26, weight: .bold)).foregroundStyle(.black)
+          .frame(width: 54, height: 54)
+          .background(Circle().fill(LinearGradient(colors: [Theme.amber, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)))
+          .shadow(color: Theme.amber.opacity(0.6), radius: 12)
+        Text("Wrist").font(.system(.title2, design: .rounded).weight(.heavy))
+        Text("Approve your agents\nfrom anywhere").font(.system(.footnote, design: .rounded))
+          .multilineTextAlignment(.center).foregroundStyle(.secondary)
+
+        TextField("Pairing URL", text: $url).textContentType(.URL)
+        TextField("Code (optional)", text: $code)
+        Button {
+          busy = true
+          Task {
+            do { onPaired(try await Server.pair(input: url, code: code)) } catch { self.error = error.localizedDescription }
+            busy = false
+          }
+        } label: {
+          if busy { ProgressView() } else { Label("Pair", systemImage: "link").font(.system(.body, design: .rounded).weight(.bold)) }
         }
+        .buttonStyle(.borderedProminent).tint(Theme.amber).foregroundStyle(.black)
+        .disabled(url.isEmpty || busy)
+        if let error { Text(error).font(.caption2).foregroundStyle(Theme.rose) }
+        Text("Run `t3 pair` on your computer.\nUnofficial · not affiliated with T3 Tools.")
+          .font(.system(size: 11)).multilineTextAlignment(.center).foregroundStyle(.tertiary)
       }
-      .disabled(url.isEmpty || busy)
-      if let error { Text(error).foregroundStyle(.red).font(.footnote) }
     }
-    .navigationTitle("Wrist")
+    .containerBackground(Theme.glow(Theme.amber), for: .navigation)
   }
 }
