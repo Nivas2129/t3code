@@ -177,7 +177,7 @@ export function CrewRail() {
     <div
       data-crew-rail={shown ? "" : undefined}
       inert={!shown}
-      className="hidden h-dvh w-0 shrink-0 overflow-hidden bg-sidebar data-crew-rail:w-19 md:block [[data-panel-animations=true]_&]:motion-safe:transition-[width] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out"
+      className="hidden h-dvh w-0 shrink-0 overflow-hidden bg-sidebar data-crew-rail:w-22 md:block [[data-panel-animations=true]_&]:motion-safe:transition-[width] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out"
     >
       {shown ? <Rail /> : null}
     </div>
@@ -246,7 +246,7 @@ function Rail() {
   return (
     <nav
       aria-label={gt`Chief of Staff`}
-      className="flex h-full w-19 flex-col items-center border-e border-sidebar-border text-sidebar-foreground"
+      className="flex h-full w-22 flex-col items-center border-e border-sidebar-border text-sidebar-foreground"
     >
       {/* The window buttons sit here on a Mac. */}
       <div className="drag-region h-(--workspace-topbar-height) w-full shrink-0" />
