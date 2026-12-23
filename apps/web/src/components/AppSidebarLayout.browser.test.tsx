@@ -5,7 +5,7 @@ import "~/index.css";
 
 import { act, render, stubGlobal } from "../../test/render";
 import { SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
-import { __setClientSettingsForTests } from "../hooks/useSettings";
+import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 
 vi.mock(import("../state/server"), async (original) => {
   const actual = await original();
@@ -44,9 +44,30 @@ describe("sidebar toggle shortcut", () => {
     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
   });
 
+  it("leaves the crew rail in place of a closed sidebar", async () => {
+    localStorage.setItem("chat_thread_sidebar_open", "true");
+    await page.viewport(1280, 800);
+    await using screen = await render(<AppSidebarLayout>{null}</AppSidebarLayout>);
+    const expand = screen.getByRole("button", { name: "Show the full sidebar" });
+    expect(expand.query()).toBeNull();
+
+    await userEvent.click(screen.container.querySelector('[data-sidebar="trigger"]')!);
+    await userEvent.click(expand);
+    await vi.waitFor(() => expect(expand.query()).toBeNull());
+    expect(
+      screen.container
+        .querySelector('[data-slot="sidebar-wrapper"]')!
+        .getAttribute("data-sidebar-state"),
+    ).toBe("expanded");
+  });
+
   it("aligns the sidebar toggle icon with the sidebar icon column on Linux", async () => {
     await page.viewport(1280, 800);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    // The toggle floats over the page only while the sidebar is closed and no crew rail replaces it.
+    localStorage.setItem("chat_thread_sidebar_open", "false");
+    const previousSettings = getClientSettings();
+    __setClientSettingsForTests({ ...previousSettings, chiefOfStaffEnabled: false });
     document.documentElement.classList.add("wco");
     const previousFontSize = document.documentElement.style.fontSize;
     try {
@@ -94,6 +115,7 @@ describe("sidebar toggle shortcut", () => {
         );
       });
     } finally {
+      __setClientSettingsForTests(previousSettings);
       document.documentElement.classList.remove("wco");
       document.documentElement.style.fontSize = previousFontSize;
     }

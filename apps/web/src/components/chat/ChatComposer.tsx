@@ -5354,7 +5354,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               : (offeredPromptSuggestion ??
                                 (activeThread?.source.staffRole === "chief"
                                   ? gt`Ask Chief of Staff to build a feature, fix a bug, or something else`
-                                  : m(DEFAULT_COMPOSER_PLACEHOLDER)))
+                                  : activeThread?.source.staffRole === "lead"
+                                    ? gt`Tell the lead what should get done`
+                                    : m(DEFAULT_COMPOSER_PLACEHOLDER)))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

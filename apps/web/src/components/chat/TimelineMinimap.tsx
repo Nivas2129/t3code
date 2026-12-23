@@ -298,6 +298,7 @@ export function TimelineMinimap({
       )}
       {/* Everything visible is painted outside the scroller, or macOS scroll bounce drags it with the messages. */}
       <div
+        data-timeline-minimap-marks
         className={cn(
           "pointer-events-none absolute bottom-0 left-0 top-[calc(-1*var(--chat-header-height,0px))] z-40 select-none",
           !hasPersistentGutter &&

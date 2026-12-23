@@ -43,13 +43,28 @@ export function CrewSprite(props: {
   );
 }
 
-/** A character's face, for places too small for the whole figure. It takes a 16px icon's room. */
-export function CrewFace({ member }: { readonly member: CrewMember }) {
+/**
+ * A character's face, for places too small for the whole figure. It takes a 16px icon's room
+ * unless `className` sizes it, and `lit` puts it on its own color.
+ */
+export function CrewFace(props: {
+  readonly member: CrewMember;
+  readonly lit?: boolean;
+  readonly className?: string;
+}) {
   return (
     <span
       aria-hidden
-      className="crew-face pointer-events-none -m-1 block size-6 shrink-0 rounded-full bg-sidebar-foreground/12 group-hover/crew:crew-pose-replay"
-      style={{ backgroundImage: `url("${member.sheet}")` }}
+      className={cn(
+        "crew-face pointer-events-none -m-1 block size-6 shrink-0 rounded-full bg-sidebar-foreground/12 group-hover/crew:crew-pose-replay",
+        props.className,
+      )}
+      style={{
+        backgroundImage: `url("${props.member.sheet}")`,
+        ...(props.lit
+          ? { backgroundColor: `color-mix(in oklab, ${props.member.color} 55%, var(--sidebar))` }
+          : {}),
+      }}
     />
   );
 }

@@ -117,6 +117,12 @@ function useSidebarVisibility() {
   return isMobile ? openMobile : open;
 }
 
+/** Whether a sidebar beside the page is closed; false on phones and outside a SidebarProvider. */
+function useSidebarCollapsed() {
+  const context = React.use(SidebarContext);
+  return context !== null && !context.isMobile && !context.open;
+}
+
 /** Whether the mobile sidebar sheet covers the page; false outside a SidebarProvider. */
 function useMobileSidebarSheetMounted() {
   const context = React.use(SidebarContext);
@@ -1038,6 +1044,7 @@ export {
   SidebarTrigger,
   useMobileSidebarSheetMounted,
   useSidebar,
+  useSidebarCollapsed,
   useSidebarMobile,
   useSidebarVisibility,
 };

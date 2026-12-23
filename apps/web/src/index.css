@@ -3220,3 +3220,77 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* The crew rail holds the window buttons, so the page beside it starts at its usual inset. */
+[data-slot="sidebar-wrapper"]:has(> [data-crew-rail]) {
+  --workspace-titlebar-content-left: 1.25rem;
+}
+
+/* The chief and leads with the sidebar closed: replies as bubbles over a one-line composer. */
+[data-crew-chat] {
+  /* Text passes under the name instead of ending at a line. */
+  [data-chat-header] {
+    z-index: 1;
+    &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-inline: 0;
+      top: 100%;
+      height: 1.5rem;
+      background: linear-gradient(var(--background), transparent);
+    }
+  }
+
+  [data-message-role="assistant"] [data-thread-find-text] {
+    width: fit-content;
+    max-width: min(100%, 38rem);
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1.25rem;
+    background: var(--card);
+  }
+
+  [data-timeline-row-kind="turn-fold"] > * {
+    border-bottom-width: 0;
+  }
+
+  [data-testid="timeline-minimap"],
+  [data-timeline-minimap-marks] {
+    display: none;
+  }
+
+  [data-chat-composer-surface] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    border-radius: 1.625rem;
+    & > * {
+      grid-column: 1 / -1;
+    }
+    & > [data-chat-composer-body] {
+      grid-area: 1 / 2;
+      padding: 0.875rem 0.25rem;
+    }
+    .composer-tiptap {
+      min-height: calc(1lh + 0.5rem);
+    }
+    & > [data-chat-composer-footer] {
+      display: contents;
+      & > * {
+        grid-row: 1;
+        display: flex;
+        min-height: 3.25rem;
+        align-items: center;
+        margin: 0;
+        padding: 0 0.5rem;
+      }
+      & > [data-chat-composer-actions] {
+        grid-column: 3;
+      }
+    }
+    [data-chat-composer-footer-controls] {
+      display: none;
+    }
+  }
+}
