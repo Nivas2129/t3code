@@ -9,7 +9,7 @@ import {
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
-import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
+import { buildRuntimeInstructions, buildStaffRoleInstructions } from "./runtimeInstructions.ts";
 
 describe("T3 device instructions", () => {
   it.each([
@@ -161,6 +161,11 @@ describe("T3 device instructions", () => {
       runtimePolicy: { cwd: null, staffRole: "lead" },
     });
     assert.include(leadBlock, "<staff_role>");
+    for (const staffRole of ["chief", "lead"] as const)
+      assert.isBelow(
+        new TextEncoder().encode(buildStaffRoleInstructions({ staffRole })).length,
+        4_000,
+      );
     assert.equal(stripT3PromptInstructions(leadBlock), "");
     const fullRuntimeBlock = buildRuntimeInstructions({
       harness: "acpRegistry",

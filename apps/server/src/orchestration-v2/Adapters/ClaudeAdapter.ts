@@ -2890,6 +2890,9 @@ const subagentInstructions =
       },
     });
 
+/** The chief and the leads hand work to threads the user can see, so they cannot edit or spawn. */
+const CLAUDE_STAFF_DISALLOWED_TOOLS = ["Edit", "Write", "NotebookEdit", "Agent", "Workflow"];
+
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly modelCatalog?: ClaudeModelCatalog;
@@ -3048,7 +3051,14 @@ export function makeClaudeQueryOptions(input: {
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
     ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
-    ...(input.disallowedTools === undefined ? {} : { disallowedTools: [...input.disallowedTools] }),
+    ...(input.disallowedTools === undefined && input.staffRole === undefined
+      ? {}
+      : {
+          disallowedTools: [
+            ...(input.disallowedTools ?? []),
+            ...(input.staffRole === undefined ? [] : CLAUDE_STAFF_DISALLOWED_TOOLS),
+          ],
+        }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
     ...(input.allowDangerouslySkipPermissions === true
       ? { allowDangerouslySkipPermissions: true }

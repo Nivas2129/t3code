@@ -768,6 +768,19 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
+  it("keeps edit and subagent tools from a lead, and leaves other threads alone", () => {
+    const optionsFor = (staffRole?: "lead") =>
+      ClaudeAdapter.makeClaudeQueryOptions({
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        nativeThreadId: "native-staff-tools",
+        resume: false,
+        cwd: "/workspace",
+        ...(staffRole === undefined ? {} : { staffRole }),
+      });
+    assert.includeMembers([...(optionsFor("lead").disallowedTools ?? [])], ["Edit", "Agent"]);
+    assert.isUndefined(optionsFor().disallowedTools);
+  });
+
   it("passes workspace folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
     const options = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
