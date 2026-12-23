@@ -29,6 +29,7 @@ import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
@@ -120,6 +121,8 @@ interface CoreSupportOptions {
   readonly adapterRegistry?: Layer.Layer<ProviderAdapterRegistry.ProviderAdapterRegistryV2>;
   readonly prefix?: string;
   readonly seedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
+  /** Also stores the threads' projects, which search joins. */
+  readonly seedProjects?: boolean;
   readonly wrapThreads?: (
     real: ThreadManagement.ThreadManagementService["Service"],
   ) => Partial<ThreadManagement.ThreadManagementService["Service"]>;
@@ -152,6 +155,19 @@ const seedThreadsLayer = (shells: ReadonlyArray<OrchestrationV2ThreadShell>) =>
     }),
   );
 
+const seedProjectsLayer = (shells: ReadonlyArray<OrchestrationV2ThreadShell>) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* Effect.forEach(
+        new Set(shells.map((shell) => shell.projectId)),
+        (id) =>
+          sql`INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+            VALUES (${id}, ${id}, ${`/work/${id}`}, '[]', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      );
+    }),
+  );
+
 const layerCoreSupport = (options: CoreSupportOptions = {}) => {
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
     ...(options.adapterRegistry ? { adapterRegistry: options.adapterRegistry } : {}),
@@ -165,9 +181,10 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
       capabilities: { repositoryIdentity: false },
     },
   });
-  const layerSupport = seedThreadsLayer(options.seedThreads ?? []).pipe(
-    Layer.provideMerge(layerBase),
-  );
+  const layerSupport = Layer.mergeAll(
+    seedThreadsLayer(options.seedThreads ?? []),
+    seedProjectsLayer(options.seedProjects ? (options.seedThreads ?? []) : []),
+  ).pipe(Layer.provideMerge(layerBase));
   const layerThreads =
     options.wrapThreads === undefined
       ? Layer.empty
@@ -235,6 +252,43 @@ it.effect("checks capability through the production registration", () =>
       layerThreadServer({ seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)] }),
     ),
   ),
+);
+
+it.effect(
+  "searches every project for the Chief of Staff, and only its own for other threads",
+  () => {
+    const chief = McpToolAccessTestkit.liveThreadShell(threadId);
+    const elsewhere = ThreadId.make("mcp-core-elsewhere");
+    const seedThreads = (staffRole?: "chief") => [
+      { ...chief, ...(staffRole === undefined ? {} : { staffRole }) },
+      {
+        ...McpToolAccessTestkit.liveThreadShell(elsewhere),
+        projectId: ProjectId.make("mcp-core-other-project"),
+        title: "Orange buttons",
+      },
+    ];
+    const search = (staffRole?: "chief") =>
+      Effect.gen(function* () {
+        const server = yield* McpServer.McpServer;
+        const result = yield* server
+          .callTool({ name: "t3_thread_search", arguments: { query: "orange" } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          );
+        return (
+          result.structuredContent as { matches: ReadonlyArray<{ threadId: string }> }
+        ).matches.map((match) => match.threadId);
+      }).pipe(
+        Effect.provide(
+          layerThreadServer({ seedProjects: true, seedThreads: seedThreads(staffRole) }),
+        ),
+      );
+    return Effect.gen(function* () {
+      expect(yield* search("chief")).toEqual([elsewhere]);
+      expect(yield* search()).toEqual([]);
+    });
+  },
 );
 
 it("bounds public command rejections and redacts internal dispatch causes", () => {
