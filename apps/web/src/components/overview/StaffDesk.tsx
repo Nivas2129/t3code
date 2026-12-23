@@ -30,6 +30,8 @@ import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelS
 import { useProject, useProjects, useQuietThreadShells } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 
+import { PersonCard } from "../people/PersonCard";
+import { peopleIn, usePeople, waitingFrom } from "../people/usePeople";
 import { CrewFace } from "./CrewSprite";
 import { ReplyChips } from "./ReplyChips";
 import { useOpenQuestion } from "./useOpenQuestion";
@@ -372,6 +374,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
   const now = useNowMinute();
   const projects = useProjects();
   const threads = useQuietThreadShells();
+  const people = peopleIn(usePeople());
   const setAside = useSetAside((state) => state.keys);
   const answeredAt = useAnswered((state) => state.at);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -442,6 +445,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           // A row keeps its place and its element, whichever thread speaks for it.
           .sort((left, right) => left.since.localeCompare(right.since));
   const first = open[0];
+  const writer = people.find((person) => waitingFrom(person).some(({ id }) => !setAside.has(id)));
   return (
     <div data-staff-desk className="flex flex-col gap-2 not-empty:pb-2">
       {rows.length > 0 ? (
@@ -454,15 +458,19 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
               onOpenThread={onOpenThread}
             />
           ))}
-          {rows.length > ROW_LIMIT ? (
+          {rows.length > 1 ? (
             <li>
               <Link
-                to="/overview"
+                to="/live"
                 className="flex h-7 items-center rounded-lg px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <T>
-                  <Var>{rows.length - ROW_LIMIT}</Var> more working
-                </T>
+                {rows.length > ROW_LIMIT ? (
+                  <T>
+                    <Var>{rows.length - ROW_LIMIT}</Var> more working, watch them live
+                  </T>
+                ) : (
+                  <T>Watch them live</T>
+                )}
               </Link>
             </li>
           ) : null}
@@ -500,6 +508,16 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           onAnswered={setAnswer}
           onSetAside={() => putOff(first)}
           onOpenThread={onOpenThread}
+        />
+      ) : writer !== undefined && !busy ? (
+        <PersonCard
+          key={writer.id}
+          person={writer}
+          onSetAside={() =>
+            useSetAside.setState(({ keys }) => ({
+              keys: new Set([...keys, ...waitingFrom(writer).map(({ id }) => id)]),
+            }))
+          }
         />
       ) : asks.length > 0 && !busy ? (
         <span className="self-center">

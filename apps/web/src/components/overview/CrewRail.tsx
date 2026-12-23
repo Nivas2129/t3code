@@ -7,7 +7,13 @@ import {
 import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
-import { LayoutListIcon, PanelLeftOpenIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import {
+  LayoutListIcon,
+  PanelLeftOpenIcon,
+  PlusIcon,
+  SettingsIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -42,7 +48,8 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 
-import { assignCrew, CHIEF_CREW, type CrewMember } from "./crew";
+import { openAddPerson, peopleIn, type Person, usePeople, waitingFrom } from "../people/usePeople";
+import { assignCrew, CHIEF_CREW, crewById, type CrewMember } from "./crew";
 import { CrewFace } from "./CrewSprite";
 
 const DOT = {
@@ -58,6 +65,8 @@ function RailFace(props: {
   readonly active: boolean;
   /** The key that opens it, shown while its modifier is held. */
   readonly jumpLabel: string | null;
+  /** Someone else's Chief of Staff, ringed to tell it from the user's own crew. */
+  readonly person?: boolean;
   readonly onOpen: () => void;
 }) {
   const m = useMessages();
@@ -83,7 +92,14 @@ function RailFace(props: {
         }
       >
         {props.member ? (
-          <CrewFace member={props.member} lit className="m-0 size-9.5" />
+          <CrewFace
+            member={props.member}
+            lit
+            className={cn(
+              "m-0 size-9.5",
+              props.person && "ring-1 ring-sidebar-foreground/50 ring-offset-2 ring-offset-sidebar",
+            )}
+          />
         ) : (
           <span className="flex size-9.5 items-center justify-center rounded-full bg-sidebar-foreground/12 text-sm font-medium">
             {props.name.slice(0, 1).toUpperCase()}
@@ -275,16 +291,24 @@ function Rail() {
       existing: lead?.id,
     });
 
+  const people = peopleIn(usePeople());
+  const openPerson = ({ id }: Person) =>
+    void navigate({ to: "/people/$allyId", params: { allyId: id } });
+
   const openChief = () =>
     environmentId === null ? undefined : void openStaff({ environmentId, existing: chief?.id });
   const onChief = routeThread !== undefined && routeThread.id === chief?.id;
   const places = [
     { key: "chief", open: openChief },
     ...busy.map((station) => ({ key: keyOf(station), open: () => open(station) })),
+    ...people.map((person) => ({ key: person.id as string, open: () => openPerson(person) })),
   ];
-  const place = onChief
-    ? "chief"
-    : routeThread && `${routeThread.environmentId}:${routeThread.projectId}`;
+  const herePerson = people.find(({ id }) => pathname === `/people/${id}`);
+  const place = herePerson
+    ? herePerson.id
+    : onChief
+      ? "chief"
+      : routeThread && `${routeThread.environmentId}:${routeThread.projectId}`;
   const onKey = useStableCallback((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen())
       return;
@@ -357,9 +381,27 @@ function Rail() {
             onOpen={() => open(station)}
           />
         ))}
+        {people.length > 0 && busy.length > 0 ? (
+          <li aria-hidden className="mx-auto my-1 h-px w-10 shrink-0 bg-sidebar-border" />
+        ) : null}
+        {people.map((person, index) => (
+          <RailFace
+            key={person.id}
+            person
+            jumpLabel={jumpLabel(busy.length + index + 1)}
+            member={crewById(person.character)}
+            name={person.name}
+            state={waitingFrom(person).length > 0 ? "needs" : "asleep"}
+            active={place === person.id}
+            onOpen={() => openPerson(person)}
+          />
+        ))}
       </ul>
       <div className="flex shrink-0 flex-col items-center gap-1 py-3">
         <StartPopover stations={quiet} crew={crew} onOpen={open} />
+        <RailButton label={gt`Add a person`} onClick={openAddPerson}>
+          <UserPlusIcon />
+        </RailButton>
         <RailButton
           label={gt`Overview`}
           active={pathname === "/overview"}

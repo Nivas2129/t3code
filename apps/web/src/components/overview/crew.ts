@@ -64,6 +64,11 @@ const CREW: ReadonlyArray<CrewMember> = CAST.flatMap(({ id, name, color }) => {
 /** The first of the cast plans for everyone, so it plays the chief. */
 export const CHIEF_CREW = CREW[0];
 export const LEAD_CREW = CREW.slice(1);
+/** Everyone, for a person choosing how they look to others. */
+export const EVERYONE = CREW;
+/** By id, or the chief's for one this build does not have. */
+export const crewById = (id: string | null | undefined) =>
+  CREW.find((member) => member.id === id) ?? CHIEF_CREW;
 
 /**
  * Who leads each project: the user's pick, or whoever is left, handed out from the oldest project

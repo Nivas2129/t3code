@@ -111,6 +111,8 @@ import {
   PreviewStandardToolkit,
 } from "./toolkits/preview/tools.ts";
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
+import * as AllyHandlers from "./toolkits/ally/handlers.ts";
+import { AllyToolkit } from "./toolkits/ally/tools.ts";
 import * as StaffHandlers from "./toolkits/staff/handlers.ts";
 import { StaffToolkit } from "./toolkits/staff/tools.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
@@ -1636,6 +1638,7 @@ const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, Workflow
 
 export const layerMessageToolkit = servedToolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
+const layerAllyToolkit = servedToolkitRegistration(AllyToolkit, AllyHandlers.layer);
 const layerStaffToolkit = servedToolkitRegistration(StaffToolkit, StaffHandlers.layer).pipe(
   Layer.provide(OrchestratorMcpService.layer),
 );
@@ -1758,6 +1761,7 @@ export const layerTools = Layer.mergeAll(
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerStaffToolkit,
+  layerAllyToolkit,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,

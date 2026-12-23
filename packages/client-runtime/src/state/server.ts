@@ -1730,6 +1730,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    alliesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:allies:live",
+      tag: WS_METHODS.alliesSubscribe,
+    }),
     homeWidgetsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
@@ -2087,6 +2091,36 @@ export function createServerEnvironmentAtoms<R, E>(
     setScheduledTaskEnabled: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:set-enabled",
       tag: WS_METHODS.scheduledTasksSetEnabled,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    inviteAlly: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ally:invite",
+      tag: WS_METHODS.alliesInvite,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    joinAlly: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ally:join",
+      tag: WS_METHODS.alliesJoin,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    sendToAlly: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ally:send",
+      tag: WS_METHODS.alliesSend,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    decideAllyMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ally:decide",
+      tag: WS_METHODS.alliesDecide,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    removeAlly: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ally:remove",
+      tag: WS_METHODS.alliesRemove,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),

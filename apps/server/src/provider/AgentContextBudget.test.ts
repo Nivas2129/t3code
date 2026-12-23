@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { AllyError, ProviderInstanceId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolverCore from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -15,6 +15,7 @@ import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
+import * as Allies from "../ally/Allies.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -160,6 +161,21 @@ const layerCloudManagedEndpointRuntime = Layer.succeed(
   }),
 );
 
+const nobody = () =>
+  Effect.fail(new AllyError({ reason: "not_found", message: "Nobody is linked." }));
+const layerNobodyLinked = Layer.succeed(
+  Allies.Allies,
+  Allies.Allies.of({
+    list: Effect.succeed({ self: null, relayUrl: null, allies: [] }),
+    subscribeList: () => Stream.empty,
+    invite: nobody,
+    join: nobody,
+    send: nobody,
+    decide: nobody,
+    remove: nobody,
+  }),
+);
+
 const layerRoot = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
@@ -179,6 +195,7 @@ const layerRoot = Layer.mergeAll(
   McpSessionRegistryTestkit.layer,
   NativeTelemetryClient.layerTest(),
   layerCloudManagedEndpointRuntime,
+  layerNobodyLinked,
   Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
 );
 

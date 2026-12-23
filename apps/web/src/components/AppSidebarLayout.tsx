@@ -46,6 +46,7 @@ import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { CrewRail } from "./overview/CrewRail";
+import { People } from "./people/People";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
@@ -453,6 +454,7 @@ export function AppSidebarLayout({
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
+  const chiefEnabled = useClientSettings((settings) => settings.chiefOfStaffEnabled);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
@@ -513,6 +515,7 @@ export function AppSidebarLayout({
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
             <CrewRail />
+            {chiefEnabled ? <People /> : null}
           </>
         ) : null}
         {children}

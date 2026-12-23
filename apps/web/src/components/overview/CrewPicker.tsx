@@ -6,6 +6,38 @@ import { cn } from "~/lib/utils";
 import { type CrewMember, type CrewPose, LEAD_CREW } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 
+export function CastGrid(props: {
+  readonly cast: ReadonlyArray<CrewMember>;
+  readonly selectedId: string | undefined;
+  readonly onPick: (id: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-1 sm:grid-cols-6">
+      {props.cast.map((member) => {
+        const selected = member.id === props.selectedId;
+        return (
+          <button
+            key={member.id}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => props.onPick(member.id)}
+            className="group/crew flex cursor-pointer flex-col items-center gap-1.5 rounded-lg px-2 pt-1 pb-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-accent"
+          >
+            <CrewSprite
+              member={member}
+              pose={selected ? "done" : "idle"}
+              className="size-14 transition-[scale] duration-200 ease-out group-hover/crew:scale-108"
+            />
+            <span className={cn("text-xs", selected ? "text-foreground" : "text-muted-foreground")}>
+              {member.name}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A project's character; a click offers the rest of the cast. */
 export function CrewPicker(props: {
   readonly member: CrewMember;
@@ -40,31 +72,7 @@ export function CrewPicker(props: {
         <p className="mb-2 text-sm font-medium">
           <T>Who leads this project?</T>
         </p>
-        <div className="grid grid-cols-4 gap-1 sm:grid-cols-6">
-          {LEAD_CREW.map((member) => (
-            <button
-              key={member.id}
-              type="button"
-              aria-pressed={member.id === props.member.id}
-              onClick={() => props.onPick(member.id)}
-              className="group/crew flex cursor-pointer flex-col items-center gap-1.5 rounded-lg px-2 pt-1 pb-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-accent"
-            >
-              <CrewSprite
-                member={member}
-                pose={member.id === props.member.id ? "done" : "idle"}
-                className="size-14 transition-[scale] duration-200 ease-out group-hover/crew:scale-108"
-              />
-              <span
-                className={cn(
-                  "text-xs",
-                  member.id === props.member.id ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {member.name}
-              </span>
-            </button>
-          ))}
-        </div>
+        <CastGrid cast={LEAD_CREW} selectedId={props.member.id} onPick={props.onPick} />
       </PopoverPopup>
     </Popover>
   );

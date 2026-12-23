@@ -1,12 +1,11 @@
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type CrewStation, resolveCrewFloor } from "@t3tools/client-runtime/state/crew-floor";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { useNavigate } from "@tanstack/react-router";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
-import { CheckCheckIcon } from "lucide-react";
+import { part, plural, T, useGT, Var } from "gt-react";
+import { CheckCheckIcon, LayoutGridIcon, UserPlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -18,7 +17,6 @@ import {
   EmptyTitle,
 } from "~/components/ui/empty";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
@@ -34,18 +32,18 @@ import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentQueryData } from "~/state/query";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
+import { PeopleList } from "../people/PeopleList";
+import { openAddPerson } from "../people/usePeople";
+import { Bench, stationId } from "./Bench";
 import { ChiefBar } from "./ChiefBar";
-import { assignCrew, CHIEF_CREW, type CrewMember, pickCrew } from "./crew";
+import { assignCrew, CHIEF_CREW, pickCrew } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { StationRow } from "./StationRow";
 import { useCrewHop } from "./useCrewHop";
 
 const REPLY_LIMIT = 3;
-const BENCH_LIMIT = 18;
 /** Sent as typed, so agents read the same words in every language. */
 const DEFAULT_REPLIES = ["Commit and push", "Open a pull request", "What is left?"] as const;
-
-const stationId = ({ project }: CrewStation) => `${project.environmentId}:${project.id}`;
 
 function Section(props: {
   readonly title: ReactNode;
@@ -60,87 +58,6 @@ function Section(props: {
       </div>
       {props.children}
     </section>
-  );
-}
-
-/** Projects with nothing going on, asleep on a shelf. Pointing at one wakes it. */
-function Bench(props: {
-  readonly stations: ReadonlyArray<CrewStation>;
-  readonly crew: ReadonlyMap<string, CrewMember>;
-  readonly awayId: string | null;
-  readonly onOpen: (station: CrewStation) => void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const [all, setAll] = useState(false);
-  const shown = all ? props.stations : props.stations.slice(0, BENCH_LIMIT);
-  const hidden = props.stations.length - shown.length;
-  return (
-    <>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-y-5 overflow-x-clip">
-        {shown.map((station) => {
-          const { project, lastActiveAt } = station;
-          const member = props.crew.get(project.id);
-          const id = stationId(station);
-          return (
-            <li key={id} className="group/bench min-w-0">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={() => props.onOpen(station)}
-                      className="group/crew flex w-full min-w-0 cursor-pointer flex-col items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    />
-                  }
-                >
-                  <span className="relative flex w-full justify-center border-b border-border transition-colors duration-200 before:absolute before:start-full before:top-full before:hidden before:h-px before:w-screen before:bg-border group-hover/crew:border-foreground/40 group-last/bench:before:block">
-                    {id === props.awayId ? (
-                      <span className="size-16" />
-                    ) : (
-                      <>
-                        <span className="group-hover/crew:hidden group-focus-visible/crew:hidden">
-                          <CrewSprite
-                            member={member}
-                            pose="asleep"
-                            hopId={id}
-                            className="size-16 opacity-80"
-                          />
-                        </span>
-                        <span className="hidden group-hover/crew:block group-focus-visible/crew:block">
-                          <CrewSprite
-                            member={member}
-                            pose="idle"
-                            className="crew-pose-replay size-16"
-                          />
-                        </span>
-                      </>
-                    )}
-                  </span>
-                  <span className="mt-1.5 max-w-full truncate px-1 text-xs text-muted-foreground group-hover/crew:text-foreground">
-                    {project.title}
-                  </span>
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {lastActiveAt === null
-                    ? gt`Nothing has run here yet`
-                    : gt`Last active ${{ when: formatRelativeTimeLabel(lastActiveAt, m) }}`}
-                </TooltipPopup>
-              </Tooltip>
-            </li>
-          );
-        })}
-      </ul>
-      {hidden > 0 ? (
-        <div className="mt-3">
-          <Button size="xs" variant="ghost-muted" onClick={() => setAll(true)}>
-            <T>
-              Show <Var>{hidden}</Var> more
-            </T>
-          </Button>
-        </div>
-      ) : null}
-    </>
   );
 }
 
@@ -351,7 +268,21 @@ export function OverviewPage() {
                 </Section>
               ) : null}
               {stations.working.length > 0 ? (
-                <Section title={<T>Working</T>}>{rows(stations.working)}</Section>
+                <Section
+                  title={<T>Working</T>}
+                  action={
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      onClick={() => void navigate({ to: "/live" })}
+                    >
+                      <LayoutGridIcon />
+                      <T>Watch live</T>
+                    </Button>
+                  }
+                >
+                  {rows(stations.working)}
+                </Section>
               ) : null}
               {stations.done.length > 0 ? (
                 <Section
@@ -387,6 +318,17 @@ export function OverviewPage() {
                   </div>
                 </Section>
               ) : null}
+              <Section
+                title={<T>People</T>}
+                action={
+                  <Button size="xs" variant="ghost-muted" onClick={openAddPerson}>
+                    <UserPlusIcon />
+                    <T>Add a person</T>
+                  </Button>
+                }
+              >
+                <PeopleList />
+              </Section>
             </div>
           )}
         </div>

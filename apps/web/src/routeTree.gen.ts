@@ -24,6 +24,7 @@ import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatOverviewRouteImport } from './routes/_chat.overview'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
+import { Route as ChatLiveRouteImport } from './routes/_chat.live'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
 import { Route as ChatInboxRouteImport } from './routes/_chat.inbox'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
@@ -55,6 +56,7 @@ import { Route as ChatSettingsArchivedRouteImport } from './routes/_chat.setting
 import { Route as ChatSettingsAppearanceRouteImport } from './routes/_chat.settings.appearance'
 import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.access'
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
+import { Route as ChatPeopleAllyIdRouteImport } from './routes/_chat.people.$allyId'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
@@ -131,6 +133,11 @@ const ChatOverviewRoute = ChatOverviewRouteImport.update({
 const ChatNewRoute = ChatNewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatLiveRoute = ChatLiveRouteImport.update({
+  id: '/live',
+  path: '/live',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatIssuesRoute = ChatIssuesRouteImport.update({
@@ -293,6 +300,11 @@ const ChatSettingsAboutRoute = ChatSettingsAboutRouteImport.update({
   path: '/about',
   getParentRoute: () => ChatSettingsRoute,
 } as any)
+const ChatPeopleAllyIdRoute = ChatPeopleAllyIdRouteImport.update({
+  id: '/people/$allyId',
+  path: '/people/$allyId',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
@@ -323,6 +335,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/inbox': typeof ChatInboxRoute
   '/issues': typeof ChatIssuesRoute
+  '/live': typeof ChatLiveRoute
   '/new': typeof ChatNewRoute
   '/overview': typeof ChatOverviewRoute
   '/pull-requests': typeof ChatPullRequestsRoute
@@ -332,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/people/$allyId': typeof ChatPeopleAllyIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -372,6 +386,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/inbox': typeof ChatInboxRoute
   '/issues': typeof ChatIssuesRoute
+  '/live': typeof ChatLiveRoute
   '/new': typeof ChatNewRoute
   '/overview': typeof ChatOverviewRoute
   '/pull-requests': typeof ChatPullRequestsRoute
@@ -382,6 +397,7 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/people/$allyId': typeof ChatPeopleAllyIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -424,6 +440,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/_chat/inbox': typeof ChatInboxRoute
   '/_chat/issues': typeof ChatIssuesRoute
+  '/_chat/live': typeof ChatLiveRoute
   '/_chat/new': typeof ChatNewRoute
   '/_chat/overview': typeof ChatOverviewRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRoute
@@ -434,6 +451,7 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/_chat/people/$allyId': typeof ChatPeopleAllyIdRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
   '/_chat/settings/access': typeof ChatSettingsAccessRoute
   '/_chat/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -477,6 +495,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/inbox'
     | '/issues'
+    | '/live'
     | '/new'
     | '/overview'
     | '/pull-requests'
@@ -486,6 +505,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/people/$allyId'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -526,6 +546,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/inbox'
     | '/issues'
+    | '/live'
     | '/new'
     | '/overview'
     | '/pull-requests'
@@ -536,6 +557,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/people/$allyId'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -577,6 +599,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/_chat/inbox'
     | '/_chat/issues'
+    | '/_chat/live'
     | '/_chat/new'
     | '/_chat/overview'
     | '/_chat/pull-requests'
@@ -587,6 +610,7 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
+    | '/_chat/people/$allyId'
     | '/_chat/settings/about'
     | '/_chat/settings/access'
     | '/_chat/settings/appearance'
@@ -736,6 +760,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof ChatNewRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/live': {
+      id: '/_chat/live'
+      path: '/live'
+      fullPath: '/live'
+      preLoaderRoute: typeof ChatLiveRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/issues': {
@@ -955,6 +986,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsAboutRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
+    '/_chat/people/$allyId': {
+      id: '/_chat/people/$allyId'
+      path: '/people/$allyId'
+      fullPath: '/people/$allyId'
+      preLoaderRoute: typeof ChatPeopleAllyIdRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
@@ -1048,6 +1086,7 @@ const ChatSettingsRouteWithChildren = ChatSettingsRoute._addFileChildren(
 interface ChatRouteChildren {
   ChatInboxRoute: typeof ChatInboxRoute
   ChatIssuesRoute: typeof ChatIssuesRoute
+  ChatLiveRoute: typeof ChatLiveRoute
   ChatNewRoute: typeof ChatNewRoute
   ChatOverviewRoute: typeof ChatOverviewRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRoute
@@ -1057,12 +1096,14 @@ interface ChatRouteChildren {
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
+  ChatPeopleAllyIdRoute: typeof ChatPeopleAllyIdRoute
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute: typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
   ChatInboxRoute: ChatInboxRoute,
   ChatIssuesRoute: ChatIssuesRoute,
+  ChatLiveRoute: ChatLiveRoute,
   ChatNewRoute: ChatNewRoute,
   ChatOverviewRoute: ChatOverviewRoute,
   ChatPullRequestsRoute: ChatPullRequestsRoute,
@@ -1072,6 +1113,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
+  ChatPeopleAllyIdRoute: ChatPeopleAllyIdRoute,
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute:
     ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute,
 }

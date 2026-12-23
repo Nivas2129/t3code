@@ -73,6 +73,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   InboxIcon,
+  LayoutGridIcon,
   LayoutListIcon,
   FolderIcon,
   FolderPlusIcon,
@@ -2049,6 +2050,14 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["overview", "status", "progress", "plays", "what is running"],
       icon: <LayoutListIcon className={ITEM_ICON_CLASS} />,
       run: () => navigate({ to: "/overview" }),
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:staff-live",
+      title: gt`Watch everyone live`,
+      searchTerms: ["live", "watch", "agents", "workers", "what is running"],
+      icon: <LayoutGridIcon className={ITEM_ICON_CLASS} />,
+      run: () => navigate({ to: "/live" }),
     });
     actionItems.push({
       kind: "action",

@@ -7,6 +7,8 @@ import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
 import {
+  ALLY_SENDER_PREFIX,
+  allyWordsIn,
   type EnvironmentId,
   type EnvironmentMachineKind,
   isThreadMoveMessage,
@@ -56,6 +58,7 @@ import {
   LinkIcon,
 } from "lucide-react";
 import { CrewFace } from "../overview/CrewSprite";
+import { PersonMessageRow } from "../people/PersonMessageRow";
 import { useThreadCrew } from "../overview/useThreadCrew";
 import { Button } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -407,6 +410,11 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
         from={row.message.linkedSender ?? null}
         toEnvironmentId={ctx.activeThreadEnvironmentId}
         onOpenThread={ctx.onOpenThread}
+      />
+    ) : row.message.linkedSender?.environmentId.startsWith(ALLY_SENDER_PREFIX) ? (
+      <PersonMessageRow
+        sender={row.message.linkedSender}
+        text={allyWordsIn(row.message.text) ?? row.message.text}
       />
     ) : null;
   return (

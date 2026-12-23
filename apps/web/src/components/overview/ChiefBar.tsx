@@ -56,7 +56,7 @@ import { useOpenQuestion } from "./useOpenQuestion";
 const ONE_ROW =
   "-m-1 flex h-10 min-w-0 items-start gap-x-1 gap-y-3 overflow-x-auto p-1 scrollbar-none *:shrink-0 sm:h-9 sm:flex-wrap sm:overflow-hidden";
 
-const PLAY_ICON = {
+export const PLAY_ICON = {
   "review-loop": ScanSearchIcon,
   ship: ShipIcon,
   polish: PaintbrushIcon,

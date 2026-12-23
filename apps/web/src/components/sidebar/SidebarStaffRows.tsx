@@ -4,7 +4,7 @@ import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { InboxIcon, LayoutListIcon } from "lucide-react";
+import { InboxIcon, LayoutListIcon, UserPlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
@@ -12,8 +12,9 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { cn } from "~/lib/utils";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { CHIEF_CREW } from "../overview/crew";
+import { CHIEF_CREW, crewById } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
+import { openAddPerson, peopleIn, usePeople, waitingFrom } from "../people/usePeople";
 import { useSidebarMobile } from "../ui/sidebar";
 
 const STATUS_DOT = {
@@ -85,7 +86,7 @@ function StaffRow(props: {
   );
 }
 
-/** Overview, Inbox and the Chief of Staff, above the project leads. */
+/** Overview, Inbox, other people and the Chief of Staff, whose project leads follow below. */
 export function SidebarStaffRows(props: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly routeThreadKey: string | null;
@@ -96,8 +97,10 @@ export function SidebarStaffRows(props: {
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const openStaffThread = useOpenStaffThread();
-  const onInbox = useLocation({ select: (location) => location.pathname === "/inbox" });
-  const onOverview = useLocation({ select: (location) => location.pathname === "/overview" });
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const onInbox = pathname === "/inbox";
+  const people = peopleIn(usePeople());
+  const onOverview = pathname === "/overview";
   const chief = props.threads.find(
     (thread) =>
       thread.source.staffRole === "chief" &&
@@ -136,6 +139,39 @@ export function SidebarStaffRows(props: {
         }
       >
         <T>Inbox</T>
+      </StaffRow>
+      {people.map((person) => {
+        const member = crewById(person.character);
+        const unread = waitingFrom(person).length;
+        return (
+          <StaffRow
+            key={person.id}
+            icon={member ? <CrewFace member={member} lit /> : null}
+            active={pathname === `/people/${person.id}`}
+            onClick={() => {
+              leave();
+              void navigate({ to: "/people/$allyId", params: { allyId: person.id } });
+            }}
+            trailing={
+              unread > 0 ? (
+                <span className="text-xs font-semibold tabular-nums text-warning">{unread}</span>
+              ) : null
+            }
+          >
+            {person.name}
+          </StaffRow>
+        );
+      })}
+      <StaffRow
+        icon={<UserPlusIcon aria-hidden className="text-sidebar-muted-foreground" />}
+        active={false}
+        onClick={() => {
+          leave();
+          openAddPerson();
+        }}
+        trailing={null}
+      >
+        <T>Add a person</T>
       </StaffRow>
       {environmentId === null ? null : (
         <StaffRow

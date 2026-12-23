@@ -205,6 +205,7 @@ import { AsyncResult } from "effect/reactivity";
 import { isElectron } from "../env";
 import { CrewChatTitle } from "./overview/CrewChatTitle";
 import { StaffDesk } from "./overview/StaffDesk";
+import { StaffHello } from "./overview/StaffHello";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { formatAssistantCitationForComposer } from "../composer-logic";
 import {
@@ -2270,6 +2271,21 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocusStable();
   };
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
+  /** Another play takes the place of the last one; what the user wrote stays. */
+  const lastPlayRef = useRef<string | null>(null);
+  const insertPlay = (prompt: string) => {
+    if (promptRef.current.trim() !== "" && promptRef.current !== lastPlayRef.current) {
+      composerRef.current?.insertTextAtEnd(prompt, { ensureLeadingBoundary: true });
+      return;
+    }
+    lastPlayRef.current = prompt;
+    promptRef.current = prompt;
+    setComposerDraftPrompt(composerDraftTarget, prompt);
+    composerRef.current?.resetCursorState({ prompt, cursor: prompt.length });
+    // Focusing before the editor has the new text would write the old text back.
+    scheduleComposerFocusStable();
+  };
+  const insertPlayStable = useStableCallback(insertPlay);
   const sendAppMessage = async (text: string) => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
@@ -4391,6 +4407,11 @@ export default function ChatView(props: ChatViewProps) {
                   onFooterGrow={onTimelineFooterGrowStable}
                   hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
                   emptyPlaceholderInset={composerReservedHeight}
+                  emptyPlaceholder={
+                    staffRole !== undefined && activeThreadShell ? (
+                      <StaffHello thread={activeThreadShell} onPlay={insertPlayStable} />
+                    ) : undefined
+                  }
                   topFadeEnabled={!hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
                     ? {}

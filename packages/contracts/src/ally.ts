@@ -1,0 +1,149 @@
+import * as Schema from "effect/Schema";
+
+/**
+ * Someone else whose Chief of Staff can write to this one. The link carries sealed messages and
+ * nothing more: an ally cannot read threads, files or status here.
+ */
+export const AllyId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).pipe(
+  Schema.brand("AllyId"),
+);
+export type AllyId = typeof AllyId.Type;
+
+export const ALLY_MESSAGE_MAX_CHARS = 12_000;
+export const ALLY_NAME_MAX_CHARS = 40;
+
+const AllyName = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(ALLY_NAME_MAX_CHARS));
+const AllyText = Schema.Trim.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(ALLY_MESSAGE_MAX_CHARS),
+);
+
+/** How this user appears to their allies. `character` is a crew id. */
+export const AllySelf = Schema.Struct({
+  name: AllyName,
+  character: Schema.String.check(Schema.isMaxLength(40)),
+});
+export type AllySelf = typeof AllySelf.Type;
+
+export const AllyMessage = Schema.Struct({
+  id: Schema.String,
+  direction: Schema.Literals(["in", "out"]),
+  /** Typed by the person, or written by their Chief of Staff. */
+  author: Schema.Literals(["person", "chief"]),
+  text: Schema.String,
+  replyTo: Schema.NullOr(Schema.String),
+  /**
+   * Out: `sending` until the relay has it, then `sent`, `delivered` once their app has it.
+   * In: `waiting` for the user, then `handed` to the chief or `read`.
+   */
+  state: Schema.Literals(["sending", "sent", "delivered", "failed", "waiting", "handed", "read"]),
+  createdAt: Schema.String,
+});
+export type AllyMessage = typeof AllyMessage.Type;
+
+export const Ally = Schema.Struct({
+  id: AllyId,
+  /** Null until an invited person has joined. */
+  name: Schema.NullOr(Schema.String),
+  character: Schema.NullOr(Schema.String),
+  /** `invited`: the code is out. `joining`: we used theirs. `ended`: they left. */
+  status: Schema.Literals(["invited", "joining", "connected", "ended"]),
+  relayUrl: Schema.String,
+  /** The invite to send them, until someone has used it. It lets one person in. */
+  code: Schema.NullOr(Schema.String),
+  expiresAt: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  connectedAt: Schema.NullOr(Schema.String),
+  lastSeenAt: Schema.NullOr(Schema.String),
+  /** Why mail is not moving right now. */
+  error: Schema.NullOr(Schema.String),
+  /** Oldest first, the most recent ones only. */
+  messages: Schema.Array(AllyMessage),
+});
+export type Ally = typeof Ally.Type;
+
+export const AllyListInput = Schema.Struct({});
+export type AllyListInput = typeof AllyListInput.Type;
+export const AllyListResult = Schema.Struct({
+  self: Schema.NullOr(AllySelf),
+  /** The relay the last invite went through. */
+  relayUrl: Schema.NullOr(Schema.String),
+  allies: Schema.Array(Ally),
+});
+export type AllyListResult = typeof AllyListResult.Type;
+
+export const AllyInviteInput = Schema.Struct({ self: AllySelf, relayUrl: Schema.String });
+export type AllyInviteInput = typeof AllyInviteInput.Type;
+export const AllyInviteResult = Schema.Struct({ allyId: AllyId });
+export type AllyInviteResult = typeof AllyInviteResult.Type;
+
+export const AllyJoinInput = Schema.Struct({
+  self: AllySelf,
+  code: Schema.String.check(Schema.isMaxLength(4_000)),
+});
+export type AllyJoinInput = typeof AllyJoinInput.Type;
+export const AllyJoinResult = Schema.Struct({ allyId: AllyId });
+export type AllyJoinResult = typeof AllyJoinResult.Type;
+
+export const AllySendInput = Schema.Struct({
+  allyId: AllyId,
+  text: AllyText,
+  replyTo: Schema.optional(Schema.String),
+});
+export type AllySendInput = typeof AllySendInput.Type;
+export const AllySendResult = Schema.Struct({ messageId: Schema.String });
+export type AllySendResult = typeof AllySendResult.Type;
+
+/** What the user does with a message that waits for them. */
+export const AllyDecideInput = Schema.Struct({
+  allyId: AllyId,
+  messageId: Schema.String,
+  decision: Schema.Literals(["hand-to-chief", "read"]),
+});
+export type AllyDecideInput = typeof AllyDecideInput.Type;
+
+export const AllyRemoveInput = Schema.Struct({ allyId: AllyId });
+export type AllyRemoveInput = typeof AllyRemoveInput.Type;
+export const AllyDone = Schema.Struct({});
+export type AllyDone = typeof AllyDone.Type;
+
+export class AllyError extends Schema.TaggedError<AllyError>()("AllyError", {
+  reason: Schema.Literals([
+    "bad_code",
+    "expired_code",
+    "own_code",
+    "already_linked",
+    "bad_relay",
+    "not_found",
+    "not_connected",
+    "chief_unavailable",
+    "storage",
+  ]),
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
+
+/** The ally's own words in a message the chief was given; the rest of it is addressed to the chief. */
+export const allyWordsIn = (text: string): string | null =>
+  /<ally_message [^>]*>\n([\s\S]*)\n<\/ally_message>/.exec(text)?.[1] ?? null;
+
+/** The relay's wire format; `infra/ally-relay` serves the same one. */
+export const ALLY_MAIL_ROUTE_PREFIX = "/api/ally-mail";
+const ALLY_SEALED_MAX_CHARS = 98_304;
+export const ALLY_MAILBOX_MAX_ITEMS = 500;
+export const AllyMailSendRequest = Schema.Struct({
+  to: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
+  sealed: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(ALLY_SEALED_MAX_CHARS)),
+});
+export const AllyMailTakeRequest = Schema.Struct({
+  token: Schema.String.check(Schema.isMinLength(32), Schema.isMaxLength(128)),
+  after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  waitMs: Schema.optional(Schema.Finite),
+});
+export const AllyMailTakeResponse = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ seq: Schema.Int, sealed: Schema.String })),
+});
+export const AllyMailDropRequest = Schema.Struct({ token: AllyMailTakeRequest.fields.token });
+
+/** The sender id a chief's message carries when it came from an ally instead of a thread. */
+export const ALLY_SENDER_PREFIX = "ally:";

@@ -511,6 +511,20 @@ import {
   HomeWidgetListResult,
 } from "./homeWidget.ts";
 import {
+  AllyDecideInput,
+  AllyDone,
+  AllyError,
+  AllyInviteInput,
+  AllyInviteResult,
+  AllyJoinInput,
+  AllyJoinResult,
+  AllyListInput,
+  AllyListResult,
+  AllyRemoveInput,
+  AllySendInput,
+  AllySendResult,
+} from "./ally.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -729,6 +743,12 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  alliesSubscribe: "allies.subscribe",
+  alliesInvite: "allies.invite",
+  alliesJoin: "allies.join",
+  alliesSend: "allies.send",
+  alliesDecide: "allies.decide",
+  alliesRemove: "allies.remove",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2743,6 +2763,43 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const WsAlliesSubscribeRpc = Rpc.make(WS_METHODS.alliesSubscribe, {
+  payload: AllyListInput,
+  success: AllyListResult,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsAlliesInviteRpc = Rpc.make(WS_METHODS.alliesInvite, {
+  payload: AllyInviteInput,
+  success: AllyInviteResult,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+});
+
+const WsAlliesJoinRpc = Rpc.make(WS_METHODS.alliesJoin, {
+  payload: AllyJoinInput,
+  success: AllyJoinResult,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+});
+
+const WsAlliesSendRpc = Rpc.make(WS_METHODS.alliesSend, {
+  payload: AllySendInput,
+  success: AllySendResult,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+});
+
+const WsAlliesDecideRpc = Rpc.make(WS_METHODS.alliesDecide, {
+  payload: AllyDecideInput,
+  success: AllyDone,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+});
+
+const WsAlliesRemoveRpc = Rpc.make(WS_METHODS.alliesRemove, {
+  payload: AllyRemoveInput,
+  success: AllyDone,
+  error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -2924,6 +2981,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  WsAlliesSubscribeRpc,
+  WsAlliesInviteRpc,
+  WsAlliesJoinRpc,
+  WsAlliesSendRpc,
+  WsAlliesDecideRpc,
+  WsAlliesRemoveRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

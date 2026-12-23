@@ -156,6 +156,7 @@
     "./state/subagentRuntime": "./src/state/subagentRuntime.ts",
     "./state/thread-sort": "./src/state/threadSort.ts",
     "./state/crew-floor": "./src/state/crewFloor.ts",
+    "./state/live-wall": "./src/state/liveWall.ts",
     "./state/staff-inbox": "./src/state/staffInbox.ts",
     "./state/thread-inbox": "./src/state/threadInbox.ts",
     "./state/workspace": "./src/state/workspace.ts",
