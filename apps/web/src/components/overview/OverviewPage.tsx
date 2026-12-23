@@ -77,13 +77,13 @@ function Bench(props: {
   const hidden = props.stations.length - shown.length;
   return (
     <>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-y-5">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-y-5 overflow-x-clip">
         {shown.map((station) => {
           const { project, lastActiveAt } = station;
           const member = props.crew.get(project.id);
           const id = stationId(station);
           return (
-            <li key={id} className="min-w-0">
+            <li key={id} className="group/bench min-w-0">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -94,7 +94,7 @@ function Bench(props: {
                     />
                   }
                 >
-                  <span className="flex w-full justify-center border-b border-border transition-colors duration-200 group-hover/crew:border-foreground/40">
+                  <span className="relative flex w-full justify-center border-b border-border transition-colors duration-200 before:absolute before:start-full before:top-full before:hidden before:h-px before:w-screen before:bg-border group-hover/crew:border-foreground/40 group-last/bench:before:block">
                     {id === props.awayId ? (
                       <span className="size-16" />
                     ) : (

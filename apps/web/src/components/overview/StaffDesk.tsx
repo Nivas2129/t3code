@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatCompactRelativeElapsed } from "@t3tools/client-runtime/relative-time";
 import { resolveCrewFloor } from "@t3tools/client-runtime/state/crew-floor";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -43,6 +43,26 @@ const DAY_MS = 86_400_000;
 
 /** What the user put off, until the app restarts. It stays in the Inbox either way. */
 const useSetAside = create<{ readonly keys: ReadonlySet<string> }>(() => ({ keys: new Set() }));
+
+/**
+ * When the user answered a thread from here. Such an answer is a message to that thread, but the
+ * user still hears how it went from whoever they were talking to.
+ */
+const useAnswered = create<{ readonly at: ReadonlyMap<string, number> }>(() => ({ at: new Map() }));
+const CLOCK_SLACK_MS = 5_000;
+
+interface Row {
+  readonly thread: EnvironmentThreadShell;
+  readonly name: string;
+  readonly id: string;
+  readonly since: string;
+}
+
+interface Answer {
+  readonly thread: EnvironmentThreadShell;
+  readonly name: string;
+  readonly words: string;
+}
 const askKey = ({ thread, at }: StaffInboxEntry) => `${thread.environmentId}:${thread.id}:${at}`;
 
 function Ask(props: {
@@ -50,6 +70,7 @@ function Ask(props: {
   /** What it asked in a message instead of through its question tool. */
   readonly said?: string;
   readonly count: number;
+  readonly onAnswered: (answer: Answer) => void;
   readonly onSetAside: () => void;
   readonly onOpenThread: OpenThread;
 }) {
@@ -65,6 +86,7 @@ function Ask(props: {
   const send = useSendThreadMessage();
   const [words, setWords] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const name = project?.title ?? thread.title;
   const failed = props.entry.reason === "failed";
   // Nothing holds these open, so the answer goes out as a message.
   const byMessage = failed || props.said !== undefined;
@@ -80,10 +102,14 @@ function Ask(props: {
       ? await send(threadRef, value.trim())
       : await question.answer(value.trim(), how);
     setSending(false);
-    if (sent) setWords(null);
+    if (!sent) return;
+    setWords(null);
+    if (byMessage)
+      useAnswered.setState(({ at }) => ({ at: new Map(at).set(thread.id, Date.now()) }));
+    const chosen = options.find((option) => option.text === value);
+    props.onAnswered({ thread, name, words: chosen?.label ?? value.trim() });
   };
   const staff = isStaffThread(thread);
-  const name = project?.title ?? thread.title;
   return (
     <section
       aria-label={gt`${{ name }} needs you`}
@@ -209,6 +235,40 @@ function Ask(props: {
   );
 }
 
+/** Confirms an answer where its question stood, then folds away. */
+function Answered(props: { readonly answer: Answer; readonly onDone: () => void }) {
+  const { thread, name, words } = props.answer;
+  const member = useThreadCrew(scopeThreadRef(thread.environmentId, thread.id));
+  return (
+    <div
+      role="status"
+      className="crew-answered grid"
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) props.onDone();
+      }}
+    >
+      <div className="flex min-h-0 min-w-0 items-center gap-2 overflow-hidden px-3 text-sm leading-8">
+        {member ? <CrewFace member={member} lit className="m-0 size-5" /> : null}
+        <span className="shrink-0 font-medium">{name}</span>
+        <span className="min-w-0 truncate text-muted-foreground" dir={textDirection(words)}>
+          {words}
+        </span>
+        <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0">
+          <path
+            d="M6.3 10.3l2.5 2.4 4.9-5"
+            fill="none"
+            strokeWidth={1.8}
+            strokeDasharray="12"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="stroke-success-foreground motion-safe:animate-check-draw"
+          />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /**
  * A result the chief or a lead reports on: cleared once the user has read that report. A lead that
  * ended on a question gets its answer here, as nobody would see it otherwise.
@@ -216,6 +276,7 @@ function Ask(props: {
 function Led(props: {
   readonly result: LedResult;
   readonly hidden: boolean;
+  readonly onAnswered: (answer: Answer) => void;
   readonly onSetAside: (entry: StaffInboxEntry) => void;
   readonly onOpenThread: OpenThread;
 }) {
@@ -245,6 +306,7 @@ function Led(props: {
           .at(-1) ?? "",
       )}
       count={1}
+      onAnswered={props.onAnswered}
       onSetAside={() => props.onSetAside(entry)}
       onOpenThread={props.onOpenThread}
     />
@@ -279,7 +341,7 @@ function WorkingRow(props: {
           className="min-w-0 flex-1 truncate text-muted-foreground motion-safe:animate-step-in"
           dir={textDirection(text)}
         >
-          {text !== "" ? text : isStaffThread(thread) ? <T>Getting started</T> : thread.title}
+          {text !== "" ? text : isStaffThread(thread) ? <T>Working on it</T> : thread.title}
         </span>
         {elapsed >= 60_000 ? (
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -311,6 +373,8 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
   const projects = useProjects();
   const threads = useQuietThreadShells();
   const setAside = useSetAside((state) => state.keys);
+  const answeredAt = useAnswered((state) => state.at);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const beside = useRightPanelStore((state) => {
     const surface = selectActiveRightPanelSurface(state.byThreadKey, threadRef);
     return surface?.kind === "thread" ? surface.threadId : null;
@@ -331,35 +395,60 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
         thread.source.createdBy === "agent" ||
         Date.parse(now) - Date.parse(at) < DAY_MS),
   );
-  const open = asks.filter((entry) => !setAside.has(askKey(entry)));
+  // The question of the thread on screen stands right below and goes first.
+  const busy = here?.hasPendingUserInput === true || here?.hasPendingApprovals === true;
+  const open = busy ? [] : asks.filter((entry) => !setAside.has(askKey(entry)));
+  const led = resolveLedResults(
+    threads.map((thread) => {
+      const at = answeredAt.get(thread.id);
+      return at !== undefined &&
+        Date.parse(thread.latestUserAuthoredMessageAt ?? "") < at + CLOCK_SLACK_MS
+        ? { ...thread, latestUserAuthoredMessageAt: null }
+        : thread;
+    }),
+  );
   const role = here?.source.staffRole;
   const rows =
     role === undefined
       ? []
       : Object.values(resolveCrewFloor(projects, threads, { now }).stations)
           .flat()
-          .flatMap(({ project, lines }) => {
+          .flatMap(({ project, lines }): ReadonlyArray<Row> => {
             const moving = lines.flatMap(({ kind, thread }) =>
               kind === "working" ? [thread] : [],
             );
             const workers = moving.filter((thread) => !isStaffThread(thread));
             if (role === "lead")
               return project.id === here?.projectId && project.environmentId === here.environmentId
-                ? workers.map((thread) => ({ thread, name: thread.title }))
+                ? workers.map((thread) => ({
+                    thread,
+                    name: thread.title,
+                    id: thread.id,
+                    since: thread.createdAt,
+                  }))
                 : [];
             // The worker knows what is happening; the lead only waits for it.
             const thread = workers[0] ?? moving[0];
-            return thread === undefined ? [] : [{ thread, name: project.title }];
+            return thread === undefined
+              ? []
+              : [{ thread, name: project.title, id: project.id, since: project.createdAt }];
           })
-          .filter(({ thread }) => thread.id !== beside);
+          .filter(
+            ({ thread }) =>
+              thread.id !== beside &&
+              // Its answer is still on show in the same place.
+              thread.projectId !== answer?.thread.projectId,
+          )
+          // A row keeps its place and its element, whichever thread speaks for it.
+          .sort((left, right) => left.since.localeCompare(right.since));
   const first = open[0];
   return (
     <div data-staff-desk className="flex flex-col gap-2 not-empty:pb-2">
       {rows.length > 0 ? (
         <ul className="rounded-2xl bg-background/95 p-1">
-          {rows.slice(0, ROW_LIMIT).map(({ thread, name }) => (
+          {rows.slice(0, ROW_LIMIT).map(({ thread, name, id }) => (
             <WorkingRow
-              key={scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}
+              key={`${thread.environmentId}:${id}`}
               thread={thread}
               name={name}
               onOpenThread={onOpenThread}
@@ -379,17 +468,25 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           ) : null}
         </ul>
       ) : null}
-      {resolveLedResults(threads).map((result) => {
+      {answer === null ? null : (
+        <Answered key={answer.thread.id} answer={answer} onDone={() => setAnswer(null)} />
+      )}
+      {led.map((result) => {
         const { thread } = result;
         const key = `${thread.environmentId}:${thread.id}:${thread.latestRun?.completedAt}`;
         // One question at a time.
         const hidden =
-          first !== undefined || thread === here || thread.id === beside || setAside.has(key);
+          busy ||
+          first !== undefined ||
+          thread.id === here?.id ||
+          thread.id === beside ||
+          setAside.has(key);
         return (
           <Led
             key={key}
             result={result}
             hidden={hidden}
+            onAnswered={setAnswer}
             onSetAside={putOff}
             onOpenThread={onOpenThread}
           />
@@ -400,10 +497,11 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           key={askKey(first)}
           entry={first}
           count={open.length}
+          onAnswered={setAnswer}
           onSetAside={() => putOff(first)}
           onOpenThread={onOpenThread}
         />
-      ) : asks.length > 0 ? (
+      ) : asks.length > 0 && !busy ? (
         <span className="self-center">
           <Button
             size="sm-pill"

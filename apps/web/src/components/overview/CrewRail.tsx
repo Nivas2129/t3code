@@ -72,7 +72,7 @@ function RailFace(props: {
             aria-label={dot ? `${props.name}, ${m(dot.label)}` : props.name}
             aria-current={props.active ? "page" : undefined}
             onClick={props.onOpen}
-            className="group/crew relative flex size-13 cursor-pointer items-center justify-center rounded-2xl outline-none transition-colors duration-150 hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-active"
+            className="group/crew relative flex size-13 cursor-pointer items-center justify-center rounded-2xl outline-none transition-colors duration-150 hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:crew-rail-here"
           />
         }
         label={
@@ -96,8 +96,11 @@ function RailFace(props: {
         ) : dot ? (
           <span
             aria-hidden
+            // A new state arrives with one ripple.
+            key={props.state}
             className={cn(
               "absolute right-1.5 bottom-1.5 size-3 rounded-full border-2 border-sidebar",
+              "after:absolute after:inset-0 after:rounded-full after:bg-inherit after:opacity-0 motion-safe:after:animate-step-ping",
               dot.className,
             )}
           />
@@ -140,6 +143,15 @@ function StartPopover(props: {
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
+  if (props.stations.length === 0)
+    return (
+      <RailButton
+        label={gt`Add a project`}
+        onClick={() => openCommandPalette({ open: "add-project" })}
+      >
+        <PlusIcon />
+      </RailButton>
+    );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -150,33 +162,29 @@ function StartPopover(props: {
         <PlusIcon />
       </PopoverTrigger>
       <PopoverPopup side="right" align="end">
-        {props.stations.length === 0 ? null : (
-          <>
-            <p className="mb-2 text-sm font-medium">
-              <T>Talk to another project</T>
-            </p>
-            <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4">
-              {props.stations.map((station) => {
-                const member = props.crew.get(station.project.id);
-                return (
-                  <li key={`${station.project.environmentId}:${station.project.id}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        props.onOpen(station);
-                      }}
-                      className="group/crew flex w-24 cursor-pointer flex-col items-center gap-1.5 rounded-lg px-1.5 py-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                      {member ? <CrewFace member={member} lit className="m-0 size-10" /> : null}
-                      <span className="max-w-full truncate">{station.project.title}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+        <p className="mb-2 text-sm font-medium">
+          <T>Talk to another project</T>
+        </p>
+        <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4">
+          {props.stations.map((station) => {
+            const member = props.crew.get(station.project.id);
+            return (
+              <li key={`${station.project.environmentId}:${station.project.id}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    props.onOpen(station);
+                  }}
+                  className="group/crew flex w-24 cursor-pointer flex-col items-center gap-1.5 rounded-lg px-1.5 py-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  {member ? <CrewFace member={member} lit className="m-0 size-10" /> : null}
+                  <span className="max-w-full truncate">{station.project.title}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
         <Button
           size="sm"
           variant="ghost-muted"
@@ -319,8 +327,9 @@ function Rail() {
   return (
     <nav
       aria-label={gt`Chief of Staff`}
-      className="flex h-full w-22 flex-col items-center border-e border-sidebar-border text-sidebar-foreground"
+      className="relative flex h-full w-22 flex-col items-center border-e border-sidebar-border text-sidebar-foreground"
     >
+      {place === undefined ? null : <span aria-hidden className="crew-rail-marker" />}
       {/* The window buttons sit here on a Mac. */}
       <div className="drag-region h-(--workspace-topbar-height) w-full shrink-0" />
       <ul className="shrink-0">

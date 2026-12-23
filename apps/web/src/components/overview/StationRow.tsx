@@ -115,7 +115,7 @@ function WorkingDetail({ thread }: { readonly thread: EnvironmentThreadShell }) 
         className="line-clamp-2 max-w-[72ch] motion-safe:animate-step-in"
         dir={textDirection(text)}
       >
-        {text === "" ? <T>Getting started</T> : text}
+        {text === "" ? <T>Working on it</T> : text}
       </span>
       {steps.length > 0 ? (
         <span className="mt-1.5 flex items-center gap-2 text-xs tabular-nums">
