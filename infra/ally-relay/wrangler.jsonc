@@ -20,6 +20,11 @@
       "namespace_id": "3774",
       "simple": { "limit": 600, "period": 60 },
     },
+    {
+      "name": "LISTEN_LIMIT",
+      "namespace_id": "3775",
+      "simple": { "limit": 60, "period": 60 },
+    },
   ],
   "migrations": [
     {

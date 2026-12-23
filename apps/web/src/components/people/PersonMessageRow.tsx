@@ -1,4 +1,4 @@
-import { ALLY_SENDER_PREFIX, type OrchestrationV2LinkedSender } from "@t3tools/contracts";
+import { ALLY_SENDER_PREFIX, findAlly, type OrchestrationV2LinkedSender } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
@@ -15,7 +15,7 @@ export function PersonMessageRow(props: {
   readonly text: string;
 }) {
   const id = props.sender.environmentId.slice(ALLY_SENDER_PREFIX.length);
-  const person = peopleIn(usePeople()).find((candidate) => candidate.id === id);
+  const person = findAlly(peopleIn(usePeople()), id);
   const member = crewById(person?.character);
   // The id of a message to the chief ends in the id of the message it carries.
   const byChief =

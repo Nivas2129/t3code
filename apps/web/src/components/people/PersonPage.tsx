@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { ALLY_MESSAGE_MAX_CHARS, type AllyMessage } from "@t3tools/contracts";
+import { ALLY_MESSAGE_MAX_CHARS, type AllyMessage, findAlly } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon, UserMinusIcon } from "lucide-react";
@@ -49,7 +49,7 @@ const GROUP_MS = 5 * 60_000;
 export function PersonPage(props: { readonly allyId: string }) {
   const gt = useGT();
   const list = usePeople();
-  const person = peopleIn(list).find(({ id }) => id === props.allyId);
+  const person = findAlly(peopleIn(list), props.allyId);
   const member = crewById(person?.character);
   return (
     <SidebarInset
@@ -72,7 +72,7 @@ export function PersonPage(props: { readonly allyId: string }) {
           {person ? <RemovePerson person={person} /> : null}
         </WorkspacePageHeader>
         {person ? (
-          <Conversation key={person.id} person={person} />
+          <Conversation key={props.allyId} person={person} />
         ) : (
           <div className="m-auto flex flex-col items-center gap-4 px-5 text-center">
             <p className="text-sm text-muted-foreground">
@@ -308,6 +308,10 @@ function Conversation({ person }: { readonly person: Person }) {
                   <T>
                     Waiting for <Var>{person.name}</Var>
                   </T>
+                ) : person.status === "ended" ? (
+                  <T>
+                    Not linked with <Var>{person.name}</Var>
+                  </T>
                 ) : (
                   <T>
                     Say something to <Var>{person.name}</Var>
@@ -316,11 +320,8 @@ function Conversation({ person }: { readonly person: Person }) {
               </h2>
               <p className="mt-1.5 max-w-md text-sm text-balance text-muted-foreground">
                 {person.status === "joining" ? (
-                  <T>
-                    Their app answers when it is next open. If it stays quiet, the invite may have
-                    been used already: ask for a new one.
-                  </T>
-                ) : (
+                  <T>Their app answers when it is next open.</T>
+                ) : person.status === "ended" ? null : (
                   <T>
                     Write to them yourself, or give your Chief of Staff the question and it brings
                     back the answer.
@@ -342,7 +343,19 @@ function Conversation({ person }: { readonly person: Person }) {
         <div ref={bar} className="mx-auto w-full max-w-3xl px-5">
           {person.error !== null && person.status !== "ended" ? (
             <p role="status" className="mb-2 text-xs text-warning-foreground">
-              <T>The mail address does not answer. Messages go out when it is back.</T>
+              {person.error === "relay_down" ? (
+                <T>The mail address does not answer. Messages go out when it is back.</T>
+              ) : person.error === "mailbox_full" ? (
+                <T>
+                  <Var>{person.name}</Var> has a full mailbox. Messages go out once they have read
+                  some.
+                </T>
+              ) : (
+                <T>
+                  <Var>{person.name}</Var>'s app has been off for more than two weeks. Messages go
+                  out when it is back.
+                </T>
+              )}
             </p>
           ) : null}
           {asked && chief !== undefined ? (
@@ -362,10 +375,17 @@ function Conversation({ person }: { readonly person: Person }) {
           ) : null}
           {person.status === "ended" ? (
             <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-              <T>
-                <Var>{person.name}</Var> ended the link. To talk again, one of you sends a new
-                invite.
-              </T>
+              {person.connectedAt === null ? (
+                <T>
+                  This invite was used, taken back or has run out. Ask <Var>{person.name}</Var> for
+                  a new one.
+                </T>
+              ) : (
+                <T>
+                  <Var>{person.name}</Var> ended the link. To talk again, one of you sends a new
+                  invite.
+                </T>
+              )}
             </p>
           ) : (
             <form

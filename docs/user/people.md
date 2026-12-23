@@ -15,6 +15,7 @@ Link your Chief of Staff with someone else's, so the two can write to each other
 - Write to them on their page, or choose **Have my Chief ask** and your Chief of Staff puts it to theirs.
 - What they send waits for you: **Let my Chief handle it**, **Reply** or **Nothing to do**. Nothing they write starts work before that.
 - When your Chief of Staff asked something, the first answer goes straight back to it.
-- Messages wait in the relay for up to 14 days while the other app is off.
+- Messages arrive at once when both apps are open. When theirs is off, or the mail address does not answer, yours keeps them and sends them when it can.
+- Someone who sends a lot cannot flood you: past 50 messages that wait for you, the rest waits on their side.
 
-Remove someone at the top right of their page. The link ends for both of you.
+Remove someone at the top right of their page. The link ends for both of you. To meet again, one of you sends a new invite; the other's conversation goes on where it was.

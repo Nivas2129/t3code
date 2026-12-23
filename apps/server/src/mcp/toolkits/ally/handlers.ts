@@ -1,4 +1,4 @@
-import { type AllyError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { type AllyError, findAlly, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as Allies from "../../../ally/Allies.ts";
@@ -25,7 +25,7 @@ const handlers = {
         (ally) => ally.status === "connected",
       );
       const wanted = input.ally.trim().toLowerCase();
-      const byId = linked.find((ally) => ally.id === input.ally.trim());
+      const byId = findAlly(linked, input.ally.trim());
       const matches =
         byId === undefined ? linked.filter((ally) => ally.name?.toLowerCase() === wanted) : [byId];
       const [ally] = matches;

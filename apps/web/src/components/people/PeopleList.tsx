@@ -51,6 +51,8 @@ export function PeopleList() {
                 >
                   {person.status === "joining" ? (
                     <T>Waiting for their app to answer</T>
+                  ) : person.status === "ended" && person.connectedAt === null ? (
+                    <T>The invite was no longer good</T>
                   ) : person.status === "ended" ? (
                     <T>Ended the link</T>
                   ) : last === undefined ? (

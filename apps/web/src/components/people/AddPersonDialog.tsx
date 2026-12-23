@@ -81,6 +81,7 @@ function AddPerson() {
   if (awaited === null && pending !== undefined) setAwaited(pending.id);
   const arrived = peopleIn(list).find(({ id }) => id === awaited);
   const linked = arrived?.status === "connected" ? arrived : undefined;
+  const refused = arrived?.status === "ended" ? arrived : undefined;
   const invite = readInvite(pasted);
 
   const name = typedName ?? list.self?.name ?? "";
@@ -242,7 +243,14 @@ function AddPerson() {
                     From <Var>{invite.name}</Var>, through <Var>{invite.relay}</Var>
                   </T>
                 </span>
-                <Button size="xs" variant="ghost-muted" onClick={() => setPasted("")}>
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  onClick={() => {
+                    setAwaited(null);
+                    setPasted("");
+                  }}
+                >
                   <T>Use another</T>
                 </Button>
               </p>
@@ -317,6 +325,12 @@ function AddPerson() {
           >
             <T>Create invite</T>
           </Button>
+        ) : refused !== undefined ? (
+          <p role="status" className="me-auto self-center text-sm text-warning-foreground">
+            <T>
+              This invite is no longer good. Ask <Var>{refused.name}</Var> for a new one.
+            </T>
+          </p>
         ) : arrived !== undefined ? (
           <p role="status" className="me-auto self-center text-sm text-muted-foreground">
             <T>

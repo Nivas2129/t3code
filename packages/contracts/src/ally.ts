@@ -18,6 +18,13 @@ const AllyText = Schema.Trim.check(
   Schema.isMaxLength(ALLY_MESSAGE_MAX_CHARS),
 );
 
+/**
+ * Why mail to or from an ally is not moving. `their_app_away`: the relay has given up their mailbox,
+ * which it does when nobody has read it for two weeks.
+ */
+export const AllyTrouble = Schema.Literals(["relay_down", "mailbox_full", "their_app_away"]);
+export type AllyTrouble = typeof AllyTrouble.Type;
+
 /** How this user appears to their allies. `character` is a crew id. */
 export const AllySelf = Schema.Struct({
   name: AllyName,
@@ -43,10 +50,15 @@ export type AllyMessage = typeof AllyMessage.Type;
 
 export const Ally = Schema.Struct({
   id: AllyId,
+  /** Of earlier links with the same person, whose conversation this one goes on with. */
+  formerIds: Schema.Array(AllyId),
   /** Null until an invited person has joined. */
   name: Schema.NullOr(Schema.String),
   character: Schema.NullOr(Schema.String),
-  /** `invited`: the code is out. `joining`: we used theirs. `ended`: they left. */
+  /**
+   * `invited`: the code is out. `joining`: we used theirs. `ended`: they left, or, when it never
+   * connected, their invite was no longer good.
+   */
   status: Schema.Literals(["invited", "joining", "connected", "ended"]),
   relayUrl: Schema.String,
   /** The invite to send them, until someone has used it. It lets one person in. */
@@ -55,8 +67,7 @@ export const Ally = Schema.Struct({
   createdAt: Schema.String,
   connectedAt: Schema.NullOr(Schema.String),
   lastSeenAt: Schema.NullOr(Schema.String),
-  /** Why mail is not moving right now. */
-  error: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(AllyTrouble),
   /** Oldest first, the most recent ones only. */
   messages: Schema.Array(AllyMessage),
 });
@@ -123,27 +134,42 @@ export class AllyError extends Schema.TaggedError<AllyError>()("AllyError", {
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
+/** By the id of any link with them, so what was opened or quoted before they met again still finds them. */
+export const findAlly = <A extends Pick<Ally, "id" | "formerIds">>(
+  allies: ReadonlyArray<A>,
+  id: string,
+): A | undefined =>
+  allies.find((ally) => ally.id === id || ally.formerIds.some((former) => former === id));
+
 /** The ally's own words in a message the chief was given; the rest of it is addressed to the chief. */
 export const allyWordsIn = (text: string): string | null =>
   /<ally_message [^>]*>\n([\s\S]*)\n<\/ally_message>/.exec(text)?.[1] ?? null;
 
-/** The relay's wire format; `infra/ally-relay` serves the same one. */
+/**
+ * The relay's wire format; `infra/ally-relay` serves the same one. A reader opens a WebSocket at
+ * `/listen?after=<seq>` with `Authorization: Bearer <token>`. It gets pages of mail, the first one
+ * at once even when it is empty, and answers each page with what it has stored; only then is that
+ * deleted and the next page sent.
+ */
 export const ALLY_MAIL_ROUTE_PREFIX = "/api/ally-mail";
 const ALLY_SEALED_MAX_CHARS = 98_304;
 export const ALLY_MAILBOX_MAX_ITEMS = 500;
+export const ALLY_MAILBOX_MAX_CHARS = 4 * 1024 * 1024;
+/** How a relay closes a connection for a mailbox it does not keep. */
+export const ALLY_MAIL_UNKNOWN_MAILBOX_CODE = 4404;
 export const AllyMailSendRequest = Schema.Struct({
   to: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
   sealed: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(ALLY_SEALED_MAX_CHARS)),
 });
-export const AllyMailTakeRequest = Schema.Struct({
-  token: Schema.String.check(Schema.isMinLength(32), Schema.isMaxLength(128)),
-  after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  waitMs: Schema.optional(Schema.Finite),
-});
-export const AllyMailTakeResponse = Schema.Struct({
+export const AllyMailToken = Schema.String.check(Schema.isMinLength(32), Schema.isMaxLength(128));
+export const AllyMailPage = Schema.Struct({
   items: Schema.Array(Schema.Struct({ seq: Schema.Int, sealed: Schema.String })),
 });
-export const AllyMailDropRequest = Schema.Struct({ token: AllyMailTakeRequest.fields.token });
+export const AllyMailStored = Schema.Struct({
+  after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export const AllyMailDropRequest = Schema.Struct({ token: AllyMailToken });
+export const AllyMailRefused = Schema.Struct({ error: Schema.String });
 
 /** The sender id a chief's message carries when it came from an ally instead of a thread. */
 export const ALLY_SENDER_PREFIX = "ally:";
