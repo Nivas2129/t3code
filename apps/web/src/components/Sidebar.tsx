@@ -4318,6 +4318,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       active:
                                         lead !== undefined &&
                                         threadShellKey(lead) === routeRowThreadKey,
+                                      foldable:
+                                        folder.threads.length + folder.hiddenThreads.length > 0,
                                       onOpen: openProjectLead,
                                     }
                                   : undefined

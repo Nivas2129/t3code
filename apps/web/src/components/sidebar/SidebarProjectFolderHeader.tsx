@@ -62,6 +62,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         readonly lead: EnvironmentThreadShell | undefined;
         readonly crew: CrewMember | undefined;
         readonly active: boolean;
+        /** The project has threads besides its lead; without any there is nothing to fold. */
+        readonly foldable: boolean;
         readonly onOpen: (group: SidebarProjectSnapshot) => void;
       }
     | undefined;
@@ -81,6 +83,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const gt = useGT();
   const m = useMessages();
   const { group, collapsed, hiddenThreads, staff } = props;
+  const foldable = staff?.foldable ?? true;
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
@@ -214,15 +217,17 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             </span>
           ) : null}
         </span>
-        <ChevronDownIcon
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
-            collapsed && "-rotate-90",
-          )}
-        />
+        {foldable ? (
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
+              collapsed && "-rotate-90",
+            )}
+          />
+        ) : null}
       </button>
-      {staff === undefined ? null : (
+      {staff === undefined || !foldable ? null : (
         <button
           type="button"
           data-sidebar-action-for={rowId}
@@ -232,8 +237,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           className="absolute inset-y-0 right-0 w-6 cursor-pointer rounded-(--control-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />
       )}
-      {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      {/* Sits over the count, which hides on hover or focus, and left of the chevron if there is one. */}
+      <span
+        className={cn(
+          "absolute inset-y-0 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
+          foldable ? "right-6" : "right-1",
+        )}
+      >
         <SharedTooltipTrigger
           render={
             <Button
