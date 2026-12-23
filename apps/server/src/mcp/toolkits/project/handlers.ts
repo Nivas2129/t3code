@@ -22,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
+import { afterWorkWords } from "../../../orchestration-v2/afterWork.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -292,6 +293,15 @@ export const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
     // An archived or deleted caller is not woken; loadCaller refuses a deleted one.
     const { caller } = yield* loadCaller();
     if (status === undefined || caller === undefined || caller.archivedAt !== null) return;
+    const afterWork =
+      caller.staffRole === "lead" && status === "completed"
+        ? yield* ServerSettings.ServerSettingsService.pipe(
+            Effect.flatMap((service) => service.getSettings),
+            Effect.map((settings) => afterWorkWords(settings.projectAfterWork[caller.projectId])),
+            // The notice matters more than the rule; without it the lead asks.
+            Effect.orElseSucceed(() => ""),
+          )
+        : "";
     const key = `${environmentId ?? "here"}:${launched.threadId}:${launched.runId}`;
     const where = environmentId === undefined ? "" : ` environmentId ${environmentId}`;
     yield* threads.dispatch({
@@ -299,7 +309,7 @@ export const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
       commandId: CommandId.make(`server:launch-notice:${key}`),
       threadId: launched.callerId,
       messageId: MessageId.make(`message:launch-notice:${key}`),
-      text: `The thread you launched, ${launched.link ?? launched.threadId}, ended: ${status}. Read it with t3_thread_read threadId ${launched.threadId}${where}.`,
+      text: `The thread you launched, ${launched.link ?? launched.threadId}, ended: ${status}. Read it with t3_thread_read threadId ${launched.threadId}${where}.${afterWork}`,
       notification: {
         source: { kind: "system", launchedThreadId: launched.threadId },
         threads: [

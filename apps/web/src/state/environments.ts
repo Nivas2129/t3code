@@ -162,6 +162,18 @@ export function useEnvironmentMachineKind(environmentId: EnvironmentId | null) {
   );
 }
 
+/** Whether it is a T3 Code server without a Chief of Staff, leads or what comes with them. */
+export function useIsPlainServer(environmentId: EnvironmentId | null): boolean {
+  return useAtomValue(
+    environmentId === null
+      ? NO_ENVIRONMENT_PRESENTATION_ATOM
+      : environmentPresentations.presentationAtom(environmentId),
+    (presentation) =>
+      presentation?.serverConfig != null &&
+      presentation.serverConfig.environment.capabilities.staffThreads !== true,
+  );
+}
+
 export function usePrimaryEnvironment(): EnvironmentPresentation | null {
   return useEnvironment(usePrimaryEnvironmentId());
 }

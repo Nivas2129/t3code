@@ -37,7 +37,11 @@ import ChatMarkdown from "~/components/ChatMarkdown";
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
 import { Textarea } from "~/components/ui/textarea";
-import { useEnsureStaffThread, useOpenStaffThread } from "~/hooks/useOpenStaffThread";
+import {
+  useEnsureStaffThread,
+  useOpenStaffThread,
+  useOpenThreadWithoutLead,
+} from "~/hooks/useOpenStaffThread";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { plainReply, saidThisRun, useRunReply } from "~/hooks/useRunReply";
@@ -213,6 +217,7 @@ export function ChiefBar(props: {
   const [managing, setManaging] = useState(false);
   const ensureStaff = useEnsureStaffThread();
   const openStaff = useOpenStaffThread();
+  const openWithoutLead = useOpenThreadWithoutLead();
   const navigate = useNavigate();
   const sendMessage = useSendThreadMessage();
   const stage = useRef<HTMLDivElement>(null);
@@ -255,6 +260,7 @@ export function ChiefBar(props: {
   };
   const send = async (message: string, how: "option" | "words") => {
     if (question.waiting) return question.answer(message, how);
+    if (await openWithoutLead(target, message)) return true;
     const threadId = await ensureStaff(target);
     return (
       threadId !== null &&

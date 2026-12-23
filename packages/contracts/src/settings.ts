@@ -1546,10 +1546,20 @@ const Plays = Schema.Array(Play).check(Schema.isMaxLength(MAX_PLAYS));
 
 const ProjectCrew = Schema.Record(ProjectId, TrimmedNonEmptyString);
 
+export const AFTER_WORK_STOPS = ["report", "commit", "push", "pull-request"] as const;
+/** How far a project's lead takes finished work before it reports, without asking the user. */
+export const AfterWork = Schema.Struct({
+  review: Schema.Boolean,
+  upTo: Schema.Literals(AFTER_WORK_STOPS),
+});
+export type AfterWork = typeof AfterWork.Type;
+const ProjectAfterWork = Schema.Record(ProjectId, AfterWork);
+
 export const ServerSettings = Schema.Struct({
   plays: Plays.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** The character the user picked for a project's lead. Others get one from the client. */
   projectCrew: ProjectCrew.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  projectAfterWork: ProjectAfterWork.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2348,6 +2358,7 @@ const ModelSelectionPatch = Schema.Struct({
 export const ServerSettingsPatch = Schema.Struct({
   plays: Schema.optionalKey(Plays),
   projectCrew: Schema.optionalKey(ProjectCrew),
+  projectAfterWork: Schema.optionalKey(ProjectAfterWork),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

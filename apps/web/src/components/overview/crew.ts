@@ -70,12 +70,27 @@ export const EVERYONE = CREW;
 export const crewById = (id: string | null | undefined) =>
   CREW.find((member) => member.id === id) ?? CHIEF_CREW;
 
+type CrewProject = Pick<
+  EnvironmentProject,
+  "id" | "environmentId" | "isScratch" | "createdAt" | "workspaceRoot" | "repositoryIdentity"
+>;
+
+/** Whether two apps hold the same project: the same repository, or the same folder. */
+export const isSameProject = (
+  left: Omit<CrewProject, "isScratch" | "createdAt">,
+  right: Omit<CrewProject, "isScratch" | "createdAt">,
+) =>
+  left.environmentId !== right.environmentId &&
+  (left.repositoryIdentity != null && right.repositoryIdentity != null
+    ? left.repositoryIdentity.canonicalKey === right.repositoryIdentity.canonicalKey
+    : left.workspaceRoot === right.workspaceRoot);
+
 /**
  * Who leads each project: the user's pick, or whoever is left, handed out from the oldest project
- * on. Nobody leads two projects until the cast runs out.
+ * on. Nobody leads two projects until the cast runs out, but one that two apps hold keeps its face.
  */
 export function assignCrew(
-  projects: ReadonlyArray<Pick<EnvironmentProject, "id" | "isScratch" | "createdAt">>,
+  projects: ReadonlyArray<CrewProject>,
   picks: Readonly<Record<string, string>>,
 ): ReadonlyMap<string, CrewMember> {
   const members = new Map<string, CrewMember>();
@@ -89,10 +104,18 @@ export function assignCrew(
   }
   const taken = new Set(members.values());
   const free = LEAD_CREW.filter((member) => !taken.has(member));
-  for (const [index, project] of oldestFirst
-    .filter((candidate) => !members.has(candidate.id))
-    .entries())
-    members.set(project.id, free[index] ?? LEAD_CREW[index % LEAD_CREW.length]!);
+  let next = 0;
+  for (const project of oldestFirst) {
+    if (members.has(project.id)) continue;
+    const twin = oldestFirst.find(
+      (other) => members.has(other.id) && isSameProject(project, other),
+    );
+    members.set(
+      project.id,
+      (twin && members.get(twin.id)) ?? free[next] ?? LEAD_CREW[next % LEAD_CREW.length]!,
+    );
+    if (twin === undefined) next += 1;
+  }
   return members;
 }
 

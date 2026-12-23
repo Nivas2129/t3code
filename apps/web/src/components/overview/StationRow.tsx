@@ -20,9 +20,13 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
+import { usePrimaryEnvironmentId } from "~/state/environments";
+
+import { AfterWorkButton } from "./AfterWork";
 import type { CrewMember } from "./crew";
 import { CrewPicker } from "./CrewPicker";
 import { type ReplyChip, ReplyChips } from "./ReplyChips";
+import { useElsewhere } from "./useElsewhere";
 import { useOpenQuestion } from "./useOpenQuestion";
 import { useWorkingWords } from "./useWorkingWords";
 
@@ -254,6 +258,9 @@ export function StationRow(props: {
 }) {
   const { station, member } = props;
   const [expanded, setExpanded] = useState(false);
+  // The rule is a setting of the machine the project is on.
+  const local = usePrimaryEnvironmentId() === station.project.environmentId;
+  const elsewhere = useElsewhere(station.project.environmentId);
   // What is open speaks for the project; with nothing open, its newest result does.
   const open = station.lines.filter((line) => line.kind !== "done").slice(0, LINE_LIMIT);
   const lines = expanded ? station.lines : open.length > 0 ? open : station.lines.slice(0, 1);
@@ -276,15 +283,26 @@ export function StationRow(props: {
         />
       )}
       <div className="min-w-0 flex-1 pt-5 pb-4">
-        <h3 className="mb-2 min-w-0 truncate text-base font-semibold">
-          <button
-            type="button"
-            onClick={props.onOpenLead}
-            className="cursor-pointer rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {station.project.title}
-          </button>
-        </h3>
+        <div className="mb-2 flex min-w-0 items-center gap-2">
+          <h3 className="min-w-0 truncate text-base font-semibold">
+            <button
+              type="button"
+              onClick={props.onOpenLead}
+              className="cursor-pointer rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {station.project.title}
+            </button>
+          </h3>
+          {local ? (
+            <AfterWorkButton
+              projectId={station.project.id}
+              projectTitle={station.project.title}
+              member={member}
+            />
+          ) : elsewhere === null ? null : (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{elsewhere}</span>
+          )}
+        </div>
         <ul className="flex flex-col gap-4">
           {lines.map((line) => (
             <Line

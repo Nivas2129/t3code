@@ -14,6 +14,7 @@ const SENDS_PER_MINUTE = 120;
 
 interface Env {
   readonly MAILBOX: DurableObjectNamespace;
+  readonly LIMIT: RateLimit;
 }
 
 const reply = (status: number, body?: unknown) =>
@@ -51,22 +52,30 @@ export class MailboxObject {
     const now = Date.now();
     switch (new URL(request.url).pathname) {
       case "/send": {
+        // Only its reader opens a mailbox, or a stranger could fill as many as they can name.
+        if (!this.exists()) return refuse(404, "unknown_mailbox");
         this.sends = this.sends.filter((at) => at > now - 60_000);
         if (this.sends.length >= SENDS_PER_MINUTE) return refuse(429, "too_many");
         this.sends = [...this.sends, now];
-        // AUTOINCREMENT: a reader acknowledges by number, so a number must never come back.
-        sql.exec(
-          "CREATE TABLE IF NOT EXISTS items (seq INTEGER PRIMARY KEY AUTOINCREMENT, sealed TEXT NOT NULL, created_at INTEGER NOT NULL)",
-        );
         const { held } = sql.exec<{ held: number }>("SELECT COUNT(*) AS held FROM items").one();
         if (held >= MAX_ITEMS) return refuse(429, "mailbox_full");
         sql.exec("INSERT INTO items (sealed, created_at) VALUES (?, ?)", body.sealed, now);
-        if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(now + TTL_MS);
         return reply(204);
       }
       case "/take": {
-        // A mailbox nobody has written to stays free of storage.
-        if (!this.exists()) return reply(200, { items: [] });
+        if (!this.exists()) {
+          // AUTOINCREMENT: a reader acknowledges by number, so a number must never come back. One
+          // that was cleaned up starts again after what its reader has seen.
+          sql.exec(
+            "CREATE TABLE items (seq INTEGER PRIMARY KEY AUTOINCREMENT, sealed TEXT NOT NULL, created_at INTEGER NOT NULL)",
+          );
+          sql.exec(
+            "INSERT INTO items (seq, sealed, created_at) VALUES (?, '', ?)",
+            body.after,
+            now,
+          );
+          await this.storage.setAlarm(now + TTL_MS);
+        }
         sql.exec("DELETE FROM items WHERE seq <= ?", body.after);
         const items = sql
           .exec(
@@ -84,7 +93,7 @@ export class MailboxObject {
     }
   }
 
-  /** Mail nobody fetched goes after two weeks. */
+  /** Mail nobody fetched goes after two weeks, and so does an empty mailbox until its next reader. */
   async alarm(): Promise<void> {
     if (!this.exists()) return;
     const { sql } = this.storage;
@@ -92,7 +101,8 @@ export class MailboxObject {
     const { oldest } = sql
       .exec<{ oldest: number | null }>("SELECT MIN(created_at) AS oldest FROM items")
       .one();
-    if (oldest !== null) await this.storage.setAlarm(oldest + TTL_MS);
+    if (oldest === null) await this.storage.deleteAll();
+    else await this.storage.setAlarm(oldest + TTL_MS);
   }
 
   private exists(): boolean {
@@ -119,7 +129,10 @@ export default {
     const action = /^\/api\/ally-mail\/(send|take|drop)$/.exec(pathname)?.[1];
     if (action === undefined) return refuse(404, "not_found");
     if (request.method !== "POST") return refuse(405, "method_not_allowed");
-    // A body that does not say its size is not from the app.
+    const caller = request.headers.get("cf-connecting-ip") ?? "unknown";
+    if (!(await env.LIMIT.limit({ key: caller })).success) return refuse(429, "too_many");
+    // A body that does not say its size, or is packed smaller than it is, is not from the app.
+    if (request.headers.has("content-encoding")) return refuse(415, "encoded");
     const size = Number(request.headers.get("content-length") ?? Number.NaN);
     if (!(size <= MAX_BODY_BYTES)) return refuse(413, "too_large");
     const body = await readBody(request);

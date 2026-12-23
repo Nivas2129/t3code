@@ -1,0 +1,23 @@
+import type { AfterWork } from "@t3tools/contracts";
+
+const SHIP = {
+  report: [],
+  commit: ["commit it"],
+  push: ["commit it", "push its branch"],
+  "pull-request": ["commit it", "push its branch", "open a pull request"],
+} satisfies Record<AfterWork["upTo"], ReadonlyArray<string>>;
+
+/** What a lead reads when a worker of its project ends. Empty when the user wants to be asked. */
+export function afterWorkWords(rule: AfterWork | undefined): string {
+  if (rule === undefined) return "";
+  const steps = [
+    ...(rule.review
+      ? [
+          "have a worker who did not write it review it, until the review finds nothing that matters",
+        ]
+      : []),
+    ...SHIP[rule.upTo],
+  ];
+  if (steps.length === 0) return "";
+  return `\n\nThe user's standing rule for this project is their go-ahead, so don't ask: once the work does what was asked and its checks pass, ${steps.join(", then ")}, then report. Workers do these steps. Skip what is already done and work that changed no files. Never merge, force-push or push to the default branch unless the user asked for it; stop and ask when checks keep failing or something can't be undone.`;
+}

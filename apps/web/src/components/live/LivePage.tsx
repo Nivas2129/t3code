@@ -7,6 +7,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 
 import { CHIEF_CREW } from "~/components/overview/crew";
 import { CrewSprite } from "~/components/overview/CrewSprite";
+import { useQuickReplies } from "~/components/overview/useQuickReplies";
 import { Button } from "~/components/ui/button";
 import {
   Empty,
@@ -15,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "~/components/ui/empty";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { SidebarInset } from "~/components/ui/sidebar";
 import {
   WorkspaceBreadcrumb,
@@ -28,8 +30,10 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
+import { DayView } from "./DayView";
 import { LiveTile } from "./LiveTile";
 
 /** Each tile follows its thread in full, so more than this would cost more than anyone can watch. */
@@ -60,7 +64,8 @@ function useSlide() {
 }
 
 /** Everyone at work at once: watch it happen, and steer any of them without leaving. */
-export function LivePage() {
+export function LivePage(props: { readonly view: "now" | "day" }) {
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const gt = useGT();
   const now = useNowMinute();
   const navigate = useNavigate();
@@ -69,6 +74,7 @@ export function LivePage() {
   const markVisited = useMarkThreadVisited();
   const [since] = useState(() => Date.now());
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
+  const { replies } = useQuickReplies();
   const list = useSlide();
   const all = resolveLiveWall(resolveCrewFloor(projects, threads, { now }), threads, {
     since,
@@ -115,15 +121,36 @@ export function LivePage() {
               </h1>
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
-          {working > 0 ? (
-            <span className="ms-auto text-xs tabular-nums text-muted-foreground">
-              <T>
-                <Var>{working}</Var> working
-              </T>
-            </span>
-          ) : null}
+          <div className="ms-auto flex items-center gap-3 [-webkit-app-region:no-drag]">
+            {working > 0 ? (
+              <span className="text-xs tabular-nums text-muted-foreground max-sm:hidden">
+                <T>
+                  <Var>{working}</Var> working
+                </T>
+              </span>
+            ) : null}
+            <ToggleGroup
+              aria-label={gt`What to show`}
+              value={[props.view]}
+              onValueChange={([view]) => {
+                if (view !== undefined)
+                  void navigate({ to: "/live", search: view === "day" ? { view } : {} });
+              }}
+            >
+              <Toggle value="now">
+                <T context="what agents do at this moment">Now</T>
+              </Toggle>
+              <Toggle value="day">
+                <T context="what agents did on one day">Day</T>
+              </Toggle>
+            </ToggleGroup>
+          </div>
         </WorkspacePageHeader>
-        {tiles.length === 0 ? (
+        {props.view === "day" ? (
+          primaryEnvironmentId === null ? null : (
+            <DayView environmentId={primaryEnvironmentId} />
+          )
+        ) : tiles.length === 0 ? (
           <Empty>
             <EmptyHeader>
               <EmptyMedia>
@@ -154,6 +181,7 @@ export function LivePage() {
                   key={tile.thread.id}
                   tile={tile}
                   digit={index + 1}
+                  replies={replies}
                   onPutAway={() => {
                     const { thread } = tile;
                     markVisited(

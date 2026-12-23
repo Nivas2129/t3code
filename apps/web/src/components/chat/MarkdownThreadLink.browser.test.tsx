@@ -148,6 +148,7 @@ vi.mock(import("../../state/environments"), async (importOriginal) => {
     usePrimaryEnvironment: (() => null) as never,
   };
 });
+vi.mock(import("../overview/useThreadCrew"), () => ({ useThreadCrew: () => undefined }));
 vi.mock(import("../ProjectFavicon"), () => ({
   ProjectFavicon: () => (
     <span role="img" aria-label="Essays project icon">
@@ -192,6 +193,7 @@ function setup() {
     environmentId: EnvironmentId.make("remote"),
     id: ThreadId.make("older-thread"),
     title: "Remote thread",
+    source: {},
     projectId: ProjectId.make("essay-project"),
     lineage: {
       rootThreadId: ThreadId.make("older-thread"),
@@ -305,6 +307,7 @@ it("skips re-renders on unrelated environment changes while tracking its target 
     environmentId: EnvironmentId.make("saved-vm"),
     id: ThreadId.make("there"),
     title: "Saved thread",
+    source: {},
     projectId: ProjectId.make("essay-project"),
     lineage: {
       rootThreadId: ThreadId.make("there"),

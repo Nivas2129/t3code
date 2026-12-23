@@ -38,6 +38,8 @@ export class AllyMail extends Context.Service<
   {
     /** Starts keeping mail for a mailbox. */
     readonly allow: (mailbox: string) => Effect.Effect<void>;
+    /** Stops keeping mail for any other mailbox, once what is in it was read or ran out. */
+    readonly keepOnly: (mailboxes: ReadonlyArray<string>) => Effect.Effect<void>;
     readonly send: (to: string, sealed: string) => Effect.Effect<void, AllyMailRefusal>;
     /** Deletes what was read up to `after`, then waits up to `waitMs` for the next items. */
     readonly take: (
@@ -89,6 +91,12 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     );
 
+  const keepOnly: AllyMail["Service"]["keepOnly"] = (mailboxes) =>
+    sql`
+      DELETE FROM ally_mailboxes WHERE NOT ${sql.in("mailbox", mailboxes)}
+        AND mailbox NOT IN (SELECT mailbox FROM ally_mail_items)
+    `.pipe(Effect.asVoid, Effect.orDie);
+
   const send: AllyMail["Service"]["send"] = Effect.fn("AllyMail.send")(function* (to, sealed) {
     yield* assertKnown(to);
     const [held] = yield* sql<{ count: number }>`
@@ -136,7 +144,7 @@ const make = Effect.gen(function* () {
     yield* sql`DELETE FROM ally_mailboxes WHERE mailbox = ${mailbox}`.pipe(Effect.orDie);
   });
 
-  return AllyMail.of({ allow, send, take, drop });
+  return AllyMail.of({ allow, keepOnly, send, take, drop });
 });
 
 export const layer = Layer.effect(AllyMail, make);

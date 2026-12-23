@@ -990,6 +990,41 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* A day fills in from its morning, one project after the other. */
+@utility day-bar {
+  transform-origin: left;
+  &:dir(rtl) {
+    transform-origin: right;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: day-bar 420ms calc(var(--lane) * 45ms) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+@keyframes day-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Where a character stops on the way from done to shipped; it walks when that changes. */
+@utility after-work-walker {
+  inset-inline-start: calc(var(--place) * 100%);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: inset-inline-start 520ms cubic-bezier(0.45, 0, 0.2, 1);
+  }
+}
+@utility after-work-line {
+  background: var(--crew);
+  transform: scaleX(var(--place));
+  transform-origin: left;
+  &:dir(rtl) {
+    transform-origin: right;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 520ms cubic-bezier(0.45, 0, 0.2, 1);
+  }
+}
+
 /* Someone we do not know yet, as a shape. */
 @utility people-shadow {
   filter: brightness(0);

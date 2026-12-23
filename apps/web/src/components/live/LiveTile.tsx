@@ -10,7 +10,8 @@ import { type FormEvent, useState } from "react";
 import { AgentElapsed } from "~/components/chat/AgentElapsed";
 import { ChildApproval } from "~/components/chat/ChildThreadApprovals";
 import { CrewSprite } from "~/components/overview/CrewSprite";
-import { ReplyChips } from "~/components/overview/ReplyChips";
+import { useElsewhere } from "~/components/overview/useElsewhere";
+import { type ReplyChip, ReplyChips } from "~/components/overview/ReplyChips";
 import { useOpenQuestion } from "~/components/overview/useOpenQuestion";
 import { useThreadCrew } from "~/components/overview/useThreadCrew";
 import { Button } from "~/components/ui/button";
@@ -33,6 +34,8 @@ export function LiveTile(props: {
   readonly tile: Tile;
   /** The key that puts the caret in this tile. */
   readonly digit: number | null;
+  /** One-tap answers to a result. */
+  readonly replies: ReadonlyArray<ReplyChip>;
   readonly onPutAway: () => void;
 }) {
   const { kind, thread } = props.tile;
@@ -50,6 +53,7 @@ export function LiveTile(props: {
   const steps = findLatestTaskList(detail)?.steps ?? [];
   const helpers = kind === "working" ? (thread.runningSubagentCount ?? 0) : 0;
   const run = thread.latestRun;
+  const machine = useElsewhere(thread.environmentId);
   const name = isStaffThread(thread) ? gt`Lead` : thread.title;
   const open = () =>
     void navigate({
@@ -95,7 +99,7 @@ export function LiveTile(props: {
           className="group/open flex min-w-0 cursor-pointer flex-col items-start rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="max-w-full truncate text-xs text-muted-foreground">
-            {project?.title}
+            {[project?.title, machine].filter(Boolean).join(" · ")}
           </span>
           <span className="flex max-w-full items-center gap-1 text-sm font-medium">
             <span className="truncate" dir={textDirection(name)}>
@@ -219,6 +223,16 @@ export function LiveTile(props: {
                 </div>
               </>
             )}
+          </div>
+        ) : null}
+        {kind === "done" ? (
+          <div className="shrink-0 overflow-x-auto px-3.5 pb-2.5 [scrollbar-width:none]">
+            <ReplyChips
+              compact="row"
+              replies={props.replies}
+              threadTitle={thread.title}
+              onSend={(value) => void answer(value, "words")}
+            />
           </div>
         ) : null}
         {elsewhere ? null : (

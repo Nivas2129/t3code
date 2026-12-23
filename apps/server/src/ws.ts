@@ -172,6 +172,7 @@ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as PromptHabits from "./orchestration-v2/PromptHabits.ts";
+import * as RunLog from "./orchestration-v2/RunLog.ts";
 import * as RunReply from "./orchestration-v2/RunReply.ts";
 import * as StaffThreads from "./orchestration-v2/StaffThreads.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
@@ -4691,6 +4692,16 @@ const layerWsRpc = (
                 (cause) =>
                   new OrchestrationDispatchCommandError({
                     message: "Could not read your past messages.",
+                    cause,
+                  }),
+              ),
+            ),
+          [WS_METHODS.threadsRunLog]: (input) =>
+            RunLog.readRunLog(sql, input).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationDispatchCommandError({
+                    message: "Could not read what ran.",
                     cause,
                   }),
               ),

@@ -252,6 +252,11 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    runLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:threads:run-log",
+      tag: WS_METHODS.threadsRunLog,
+      idleTtlMs: 1_000,
+    }),
     runReply: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:threads:run-reply",
       tag: WS_METHODS.threadsRunReply,

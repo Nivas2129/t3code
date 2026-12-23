@@ -330,6 +330,8 @@ import {
   StaffThreadEnsureInput,
   StaffThreadEnsureResult,
   PromptHabitsResult,
+  RunLogInput,
+  RunLogResult,
   RunReplyInput,
   RunReplyResult,
   ProjectListEntriesError,
@@ -576,6 +578,7 @@ export const WS_METHODS = {
   threadsEnsureStaff: "threads.ensureStaff",
   threadsPromptHabits: "threads.promptHabits",
   threadsRunReply: "threads.runReply",
+  threadsRunLog: "threads.runLog",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1920,6 +1923,12 @@ const WsThreadsPromptHabitsRpc = Rpc.make(WS_METHODS.threadsPromptHabits, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsThreadsRunLogRpc = Rpc.make(WS_METHODS.threadsRunLog, {
+  payload: RunLogInput,
+  success: RunLogResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsThreadsRunReplyRpc = Rpc.make(WS_METHODS.threadsRunReply, {
   payload: RunReplyInput,
   success: RunReplyResult,
@@ -3065,6 +3074,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadsEnsureStaffRpc,
   WsThreadsPromptHabitsRpc,
   WsThreadsRunReplyRpc,
+  WsThreadsRunLogRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

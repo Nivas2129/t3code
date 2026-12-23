@@ -231,6 +231,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.threadsEnsureStaff]: "orchestration",
   [WS_METHODS.threadsPromptHabits]: "orchestration",
   [WS_METHODS.threadsRunReply]: "orchestration",
+  [WS_METHODS.threadsRunLog]: "orchestration",
   [WS_METHODS.shellOpenInEditor]: "workspace",
   [WS_METHODS.filesystemBrowse]: "workspace",
   [WS_METHODS.workspaceListFolders]: "workspace",

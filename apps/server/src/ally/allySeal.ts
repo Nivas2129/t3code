@@ -1,6 +1,7 @@
 /**
  * Sealed with X25519 between two long-term keys, so an envelope that opens also proves who wrote it.
- * Its mailbox is part of the key: it cannot be sent back to its writer or moved to another link.
+ * Its mailbox and the writer's key, byte for byte, are part of the key: it cannot be sent back to
+ * its writer, moved to another link, or be given a different spelling of the same writer.
  */
 // ponytail: no forward secrecy; add ratcheting if links ever carry more than work messages.
 import { ALLY_MESSAGE_MAX_CHARS } from "@t3tools/contracts";
@@ -11,6 +12,7 @@ import * as KeyAgreement from "effect/crypto/KeyAgreement";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -20,7 +22,8 @@ const NO_SALT = new Uint8Array(0);
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 const Name = Schema.String.check(Schema.isMaxLength(200));
-const Id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
+/** It is written into the chief's prompt, so it can be nothing but an id. */
+const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/));
 
 export const AllyEnvelope = Schema.Union([
   /** Uses an invite: proves the secret, and says who came and where to write to them. */
@@ -97,6 +100,7 @@ const keyFor = Effect.fn("allySeal.keyFor")(function* (
   secret: Uint8Array,
   theirs: Uint8Array,
   mailbox: string,
+  from: Uint8Array,
 ) {
   const agreement = yield* KeyAgreement.KeyAgreement;
   const kdf = yield* Kdf.Kdf;
@@ -108,7 +112,7 @@ const keyFor = Effect.fn("allySeal.keyFor")(function* (
     Aead.aes256Gcm,
     yield* kdf.derive(Kdf.hkdfSha256, shared, {
       salt: NO_SALT,
-      info: utf8(`chief-ally/v1/seal/${mailbox}`),
+      info: utf8(`chief-ally/v1/seal/${mailbox}/${Base64Url.encode(from)}`),
       length: KEY_BYTES,
     }),
   );
@@ -128,6 +132,7 @@ export const seal = Effect.fn("allySeal.seal")(function* (input: {
     input.secret,
     yield* decodeBytes(input.theirKey, KEY_BYTES),
     input.mailbox,
+    own,
   );
   const nonce = yield* random.randomBytes(NONCE_BYTES);
   const ciphertext = yield* aead.encrypt(key, utf8(yield* encodeEnvelope(input.envelope)), {
@@ -152,7 +157,7 @@ export const open = Effect.fn("allySeal.open")(
     const bytes = yield* decodeBytes(input.sealed);
     if (bytes.length <= KEY_BYTES + NONCE_BYTES) return yield* new AllySealError({});
     const from = bytes.slice(0, KEY_BYTES);
-    const key = yield* keyFor(input.secret, from, input.mailbox);
+    const key = yield* keyFor(input.secret, from, input.mailbox, from);
     const plain = yield* aead.decrypt(key, bytes.slice(KEY_BYTES + NONCE_BYTES), {
       nonce: bytes.slice(KEY_BYTES, KEY_BYTES + NONCE_BYTES),
       aad: utf8(input.mailbox),
@@ -191,7 +196,9 @@ export const decodeInvite = Effect.fn("allySeal.decodeInvite")(
     const code = /chief-invite-([A-Za-z0-9_-]+)/.exec(pasted)?.[1];
     if (code === undefined) return yield* new AllySealError({});
     const json = new TextDecoder().decode(yield* decodeBytes(code));
-    return yield* decodeInviteJson(json);
+    // Without the reason, which would quote the invite's secret.
+    const invite = Option.getOrUndefined(yield* Effect.option(decodeInviteJson(json)));
+    return invite ?? (yield* new AllySealError({}));
   },
   Effect.mapError((cause) => (isSealError(cause) ? cause : new AllySealError({ cause }))),
 );

@@ -14,6 +14,13 @@
       },
     ],
   },
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "3774",
+      "simple": { "limit": 600, "period": 60 },
+    },
+  ],
   "migrations": [
     {
       "tag": "v1",

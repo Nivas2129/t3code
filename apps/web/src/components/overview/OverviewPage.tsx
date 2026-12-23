@@ -28,22 +28,17 @@ import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { projectEnvironment } from "~/state/projects";
-import { useEnvironmentQueryData } from "~/state/query";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { PeopleList } from "../people/PeopleList";
 import { openAddPerson } from "../people/usePeople";
 import { Bench, stationId } from "./Bench";
 import { ChiefBar } from "./ChiefBar";
-import { assignCrew, CHIEF_CREW, pickCrew } from "./crew";
+import { assignCrew, CHIEF_CREW, isSameProject, pickCrew } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { StationRow } from "./StationRow";
 import { useCrewHop } from "./useCrewHop";
-
-const REPLY_LIMIT = 3;
-/** Sent as typed, so agents read the same words in every language. */
-const DEFAULT_REPLIES = ["Commit and push", "Open a pull request", "What is left?"] as const;
+import { useQuickReplies } from "./useQuickReplies";
 
 function Section(props: {
   readonly title: ReactNode;
@@ -74,12 +69,7 @@ export function OverviewPage() {
   const updateSettings = useUpdatePrimarySettings();
   const markVisited = useMarkThreadVisited();
   const openStaff = useOpenStaffThread();
-  const habits =
-    useEnvironmentQueryData(
-      primaryEnvironmentId === null
-        ? null
-        : projectEnvironment.promptHabits({ environmentId: primaryEnvironmentId, input: {} }),
-    )?.habits ?? [];
+  const { habits, replies } = useQuickReplies();
   const page = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -92,22 +82,20 @@ export function OverviewPage() {
 
   const { stations, counts } = resolveCrewFloor(projects, threads, { now });
   const crew = assignCrew(projects, picks);
+  // At rest, a project another app holds too needs one place, which is the one with a lead here.
+  const asleep = stations.asleep.filter(
+    ({ project }) =>
+      project.environmentId === primaryEnvironmentId ||
+      !projects.some(
+        (own) => own.environmentId === primaryEnvironmentId && isSameProject(own, project),
+      ),
+  );
   const chief = threads.find(
     (thread) =>
       thread.source.staffRole === "chief" &&
       thread.archivedAt === null &&
       thread.environmentId === primaryEnvironmentId,
   );
-  const usual = habits.filter((habit) => habit.kind === "reply");
-  const replies = [
-    ...usual.map(({ text, count }) => ({
-      text,
-      hint: gt`You have sent this ${plural({ count }, { one: part`${{ count }} time`, other: part`${{ count }} times` })}`,
-    })),
-    ...DEFAULT_REPLIES.filter(
-      (text) => !usual.some((habit) => habit.text.toLowerCase() === text.toLowerCase()),
-    ).map((text) => ({ text })),
-  ].slice(0, REPLY_LIMIT);
   const ideas = habits.filter(
     (habit) => habit.kind === "play" && !plays.some((play) => play.prompt === habit.text),
   );
@@ -306,11 +294,11 @@ export function OverviewPage() {
                   {rows(stations.done)}
                 </Section>
               ) : null}
-              {stations.asleep.length > 0 ? (
+              {asleep.length > 0 ? (
                 <Section title={<T>Resting</T>}>
                   <div className="mt-3">
                     <Bench
-                      stations={stations.asleep}
+                      stations={asleep}
                       crew={crew}
                       awayId={called?.stationId ?? null}
                       onOpen={call}

@@ -1,0 +1,22 @@
+# Chief of Staff
+
+You talk to one thread, the Chief of Staff. It passes work to a lead per project, and each lead runs that project's threads. Leads plan, check and report; their threads do the work.
+
+## Overview, Inbox and Live
+
+- **Overview** shows who needs you, who is working and what finished. Choose a character to hear its result and tell it what's next.
+- **Inbox** goes through what needs an answer, one at a time.
+- **Live** puts running threads side by side, with a reply field under each. **Day** shows the same work on a time line, with the time threads waited for you.
+
+## After work
+
+Choose the flag next to a project's name to say how far its lead goes when a thread finishes: report, commit, push, or open a pull request, with or without a review by a second worker first. **Do this in every project** copies the rule. What you ask for in a message wins over the rule. A lead never merges, force-pushes or pushes to the default branch unless you ask.
+
+## Bring in another T3 Code
+
+Threads in another T3 Code app, on this machine or another, can show up here too:
+
+1. In the other app, open **Settings › Sharing & access** and create a pairing link.
+2. Here, open **Settings › Environments › Add environment** and paste its address and code.
+
+Its threads join the Overview, Inbox and Live, where you can answer them. Its projects have no lead, so telling one what's next opens a new thread there with your words in the composer.

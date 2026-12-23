@@ -361,10 +361,10 @@ const make = Effect.gen(function* () {
   });
 
   const receive = Effect.fn("Allies.receive")(function* (row: AllyRow, sealed: string) {
-    const token = yield* tokenOf(row.id);
+    const mailbox = yield* mailboxOf(yield* tokenOf(row.id));
     const opened = yield* AllySeal.open({
       secret: yield* identity,
-      mailbox: yield* mailboxOf(token),
+      mailbox,
       sealed,
     }).pipe(Effect.provide(crypto), Effect.result);
     // Anyone who learned the mailbox can drop rubbish in it.
@@ -375,6 +375,8 @@ const make = Effect.gen(function* () {
       const self = (yield* list).self;
       if (row.status === "invited") {
         if (envelope.secret !== row.secret || (row.expiresAt ?? "") < now || self === null) return;
+        // Written to our own mailbox, the welcome would come back to us.
+        if (envelope.mailbox === mailbox) return;
         yield* mail.allow(envelope.mailbox);
         // Together, or a crash between them leaves the other side waiting for a welcome.
         yield* sql.withTransaction(
@@ -482,7 +484,8 @@ const make = Effect.gen(function* () {
           ? Effect.undefined
           : HttpClientResponse.filterStatusOk(response).pipe(
               Effect.flatMap(HttpClientResponse.schemaBodyJson(AllyMailTakeResponse)),
-              Effect.map(({ items }) => items),
+              // A relay that repeats what was acknowledged would keep us busy for ever.
+              Effect.map(({ items }) => items.filter(({ seq }) => seq > row.cursor).slice(0, 50)),
             ),
       ),
       Effect.timeout(Duration.millis(LONG_POLL_MS + 15_000)),
@@ -503,6 +506,8 @@ const make = Effect.gen(function* () {
     if (items.length > 0) {
       yield* talked(allyId);
       yield* changed;
+      // Someone who floods the mailbox costs little this way.
+      yield* Effect.sleep("200 millis");
     } else if (now - askedAt < LONG_POLL_MS / 2) {
       const talking = now - (talkedAt.get(allyId) ?? 0) < TALKING_FOR_MS;
       yield* Effect.sleep(Duration.millis(talking ? TALKING_POLL_MS : QUIET_POLL_MS));
@@ -542,10 +547,10 @@ const make = Effect.gen(function* () {
   });
 
   /** Repeats a step until it says it is done, and backs off while the relay is away. */
-  const keepGoing = Effect.fn("Allies.keepGoing")(function* <E, R>(
-    allyId: string,
-    step: Effect.Effect<boolean, E, R>,
-  ) {
+  const keepGoing = Effect.fn("Allies.keepGoing")(function* <
+    E extends { readonly message: string },
+    R,
+  >(allyId: string, step: Effect.Effect<boolean, E, R>) {
     let failures = 0;
     while (true) {
       const outcome = yield* Effect.result(step);
@@ -554,7 +559,8 @@ const make = Effect.gen(function* () {
         failures = 0;
         continue;
       }
-      yield* Effect.logDebug("Ally mail did not go through", outcome.failure);
+      // Only the message: the failed request holds the token that opens the mailbox.
+      yield* Effect.logDebug("Ally mail did not go through", outcome.failure.message);
       yield* setError(allyId, "The mail relay does not answer. Trying again.");
       yield* Effect.sleep(Duration.millis(Math.min(MAX_RETRY_MS, 2_000 * 2 ** failures)));
       failures++;
@@ -770,7 +776,11 @@ const make = Effect.gen(function* () {
     yield* forget(allyId).pipe(Effect.mapError(storageError));
   });
 
-  const live = yield* sql<{ id: string }>`SELECT id FROM allies WHERE status <> 'ended'`;
+  const live = yield* sql<{ id: string; theirMailbox: string | null }>`
+    SELECT id, their_mailbox AS "theirMailbox" FROM allies WHERE status <> 'ended'
+  `;
+  const own = yield* Effect.forEach(live, ({ id }) => Effect.flatMap(tokenOf(id), mailboxOf));
+  yield* mail.keepOnly([...own, ...live.flatMap(({ theirMailbox }) => theirMailbox ?? [])]);
   yield* Effect.forEach(live, ({ id }) => start(id), { discard: true });
 
   return Allies.of({ list, subscribeList, invite, join, send, decide, remove });

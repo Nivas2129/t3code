@@ -616,6 +616,26 @@ export type RunReplyInput = typeof RunReplyInput.Type;
 export const RunReplyResult = Schema.Struct({ text: Schema.NullOr(Schema.String) });
 export type RunReplyResult = typeof RunReplyResult.Type;
 
+export const RUN_LOG_LIMIT = 2_000;
+/** Runs that started in a stretch of time, across all projects, oldest first. */
+export const RunLogInput = Schema.Struct({ since: IsoDateTime, until: IsoDateTime });
+export type RunLogInput = typeof RunLogInput.Type;
+export const RunLogEntry = Schema.Struct({
+  runId: RunId,
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: Schema.String,
+  staffRole: Schema.NullOr(Schema.Literals(["chief", "lead"])),
+  status: Schema.String,
+  startedAt: Schema.String,
+  completedAt: Schema.NullOr(Schema.String),
+  /** The user's own message started it, not another agent or a schedule. */
+  byUser: Schema.Boolean,
+});
+export type RunLogEntry = typeof RunLogEntry.Type;
+export const RunLogResult = Schema.Struct({ runs: Schema.Array(RunLogEntry) });
+export type RunLogResult = typeof RunLogResult.Type;
+
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
 });

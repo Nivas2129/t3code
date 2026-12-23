@@ -12,9 +12,11 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { usePrimarySettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
+import { AfterWorkTrack } from "./AfterWork";
 import { assignCrew, CHIEF_CREW } from "./crew";
 import { CrewFace } from "./CrewSprite";
 
@@ -35,6 +37,8 @@ export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadSh
     ({ id, environmentId }) => id === thread.projectId && environmentId === thread.environmentId,
   );
   const member = chief ? CHIEF_CREW : assignCrew(projects, picks).get(thread.projectId);
+  // The rule is a setting of the machine the project is on.
+  const local = usePrimaryEnvironmentId() === thread.environmentId;
   const name = chief ? gt`Chief of Staff` : (project?.title ?? thread.title);
   const spokenAt = (shell: EnvironmentThreadShell) => shell.latestUserMessageAt ?? shell.createdAt;
   const workers = threads
@@ -77,7 +81,12 @@ export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadSh
             <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           </PopoverTrigger>
           <PopoverPopup side="bottom" align="center">
-            <div className="w-72">
+            <div className="w-80">
+              {local ? (
+                <div className="mb-2 border-b border-border px-2 pt-1 pb-3">
+                  <AfterWorkTrack projectId={thread.projectId} member={member} />
+                </div>
+              ) : null}
               {workers.length === 0 ? (
                 <p className="px-2 py-1.5 text-sm text-muted-foreground">
                   <T>No threads yet. They show up here when the lead starts one.</T>
