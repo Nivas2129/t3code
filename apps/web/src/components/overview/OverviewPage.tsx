@@ -34,7 +34,7 @@ import { useEnvironmentQueryData } from "~/state/query";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { ChiefBar } from "./ChiefBar";
-import { assignCrew, CHIEF_CREW, type CrewMember } from "./crew";
+import { assignCrew, CHIEF_CREW, type CrewMember, pickCrew } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { StationRow } from "./StationRow";
 import { useCrewHop } from "./useCrewHop";
@@ -252,7 +252,9 @@ export function OverviewPage() {
           onCall={(thread) => call(station, thread)}
           member={crew.get(station.project.id)}
           replies={replies}
-          onPick={(id) => updateSettings({ projectCrew: { ...picks, [station.project.id]: id } })}
+          onPick={(id) =>
+            updateSettings({ projectCrew: pickCrew(crew, picks, station.project.id, id) })
+          }
           onOpenLead={() => openLead(station)}
         />
       ))}

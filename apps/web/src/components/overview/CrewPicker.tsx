@@ -40,7 +40,7 @@ export function CrewPicker(props: {
         <p className="mb-2 text-sm font-medium">
           <T>Who leads this project?</T>
         </p>
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-4 gap-1 sm:grid-cols-6">
           {LEAD_CREW.map((member) => (
             <button
               key={member.id}

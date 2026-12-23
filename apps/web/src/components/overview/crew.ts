@@ -30,6 +30,22 @@ const CAST = [
   { id: "l", name: "L", color: "oklch(0.74 0.02 260)" },
   { id: "naruto", name: "Naruto", color: "oklch(0.75 0.17 55)" },
   { id: "goku", name: "Goku", color: "oklch(0.7 0.16 255)" },
+  { id: "gojo", name: "Gojo", color: "oklch(0.77 0.12 220)" },
+  { id: "anya", name: "Anya", color: "oklch(0.78 0.13 355)" },
+  { id: "saitama", name: "Saitama", color: "oklch(0.84 0.16 95)" },
+  { id: "mikasa", name: "Mikasa", color: "oklch(0.66 0.17 20)" },
+  { id: "vegeta", name: "Vegeta", color: "oklch(0.66 0.16 265)" },
+  { id: "frieren", name: "Frieren", color: "oklch(0.85 0.05 90)" },
+  { id: "tanjiro", name: "Tanjiro", color: "oklch(0.72 0.12 165)" },
+  { id: "chopper", name: "Chopper", color: "oklch(0.74 0.15 0)" },
+  { id: "kakashi", name: "Kakashi", color: "oklch(0.74 0.06 200)" },
+  { id: "edward", name: "Edward", color: "oklch(0.8 0.15 85)" },
+  { id: "deku", name: "Deku", color: "oklch(0.75 0.15 160)" },
+  { id: "nezuko", name: "Nezuko", color: "oklch(0.76 0.13 345)" },
+  { id: "killua", name: "Killua", color: "oklch(0.78 0.08 265)" },
+  { id: "spike", name: "Spike", color: "oklch(0.68 0.12 250)" },
+  { id: "sanji", name: "Sanji", color: "oklch(0.82 0.13 95)" },
+  { id: "gintoki", name: "Gintoki", color: "oklch(0.8 0.06 235)" },
 ] as const;
 
 export interface CrewMember {
@@ -50,11 +66,11 @@ export const CHIEF_CREW = CREW[0];
 export const LEAD_CREW = CREW.slice(1);
 
 /**
- * Who leads each project: the user's pick, or the cast in turn from the oldest project on, so the
- * same project keeps its character and neighbours differ.
+ * Who leads each project: the user's pick, or whoever is left, handed out from the oldest project
+ * on. Nobody leads two projects until the cast runs out.
  */
 export function assignCrew(
-  projects: ReadonlyArray<EnvironmentProject>,
+  projects: ReadonlyArray<Pick<EnvironmentProject, "id" | "isScratch" | "createdAt">>,
   picks: Readonly<Record<string, string>>,
 ): ReadonlyMap<string, CrewMember> {
   const members = new Map<string, CrewMember>();
@@ -62,11 +78,31 @@ export function assignCrew(
   const oldestFirst = projects
     .filter((project) => !project.isScratch)
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-  for (const [index, project] of oldestFirst.entries())
-    members.set(
-      project.id,
-      LEAD_CREW.find((member) => member.id === picks[project.id]) ??
-        LEAD_CREW[index % LEAD_CREW.length]!,
-    );
+  for (const project of oldestFirst) {
+    const picked = LEAD_CREW.find((member) => member.id === picks[project.id]);
+    if (picked !== undefined) members.set(project.id, picked);
+  }
+  const taken = new Set(members.values());
+  const free = LEAD_CREW.filter((member) => !taken.has(member));
+  for (const [index, project] of oldestFirst
+    .filter((candidate) => !members.has(candidate.id))
+    .entries())
+    members.set(project.id, free[index] ?? LEAD_CREW[index % LEAD_CREW.length]!);
   return members;
+}
+
+/** The picks after `projectId` takes `memberId`. A project that had that character gets this one's. */
+export function pickCrew(
+  crew: ReadonlyMap<string, CrewMember>,
+  picks: Readonly<Record<string, string>>,
+  projectId: string,
+  memberId: string,
+): Record<string, string> {
+  const previous = crew.get(projectId);
+  const holder = [...crew].find(([, member]) => member.id === memberId)?.[0];
+  return {
+    ...picks,
+    ...(holder !== undefined && previous !== undefined ? { [holder]: previous.id } : {}),
+    [projectId]: memberId,
+  };
 }
