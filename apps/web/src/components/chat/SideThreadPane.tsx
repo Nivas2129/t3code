@@ -65,6 +65,8 @@ import {
   resolvePanelSubagentStopTarget,
   toSubagentElapsedInput,
 } from "./threadSubagentsPanel.logic";
+import { CrewFace } from "../overview/CrewSprite";
+import { useThreadCrew } from "../overview/useThreadCrew";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function SubagentPaneHeader(props: {
@@ -195,6 +197,9 @@ export default function SideThreadPane(props: {
   const ownerParentProjection = useQuietThreadProjection(ownerParentRef)?.projection;
   // A tab opens for side chats and subagents only, so an unloaded one is still one of them.
   const kind = sideThreadKindOf(threadMeta) ?? "subagent";
+  // Beside the chief or a lead, any thread of the crew opens here too, under its character's face.
+  const crewMember = useThreadCrew(threadRef);
+  const crewThread = shell !== null && sideThreadKindOf(threadMeta) === null;
   const isSideChat = kind === "side-chat";
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const canOperateWorkflow = useAtomValue(
@@ -395,15 +400,20 @@ export default function SideThreadPane(props: {
           onOpenInMainView={thread !== null ? props.onOpenInMainView : undefined}
           onClose={props.onClose}
           leading={
-            <ThreadRelationshipIcon
-              driver={subagentDriver}
-              provider={subagentProvider}
-              status={subagentStatus}
-            />
+            crewThread && crewMember ? (
+              <CrewFace member={crewMember} lit className="m-0" />
+            ) : (
+              <ThreadRelationshipIcon
+                driver={subagentDriver}
+                provider={subagentProvider}
+                status={subagentStatus}
+              />
+            )
           }
           trailing={
             <>
-              {subagentStatus !== null ? (
+              {/* "Done" would contradict a lead that waits on an answer right below. */}
+              {subagentStatus !== null && (!crewThread || subagentRunning) ? (
                 <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                   <span
                     className={
@@ -433,7 +443,9 @@ export default function SideThreadPane(props: {
                       aria-label={
                         stopTarget.kind === "workflow"
                           ? gt`Stop entire workflow`
-                          : gt`Stop subagent`
+                          : crewThread
+                            ? gt`Stop`
+                            : gt`Stop subagent`
                       }
                       disabled={stopping}
                       onClick={() => void stopSubagent()}
@@ -448,6 +460,8 @@ export default function SideThreadPane(props: {
                   label={
                     stopTarget.kind === "workflow" ? (
                       <T>Stop entire workflow</T>
+                    ) : crewThread ? (
+                      <T>Stop</T>
                     ) : (
                       <T>Stop subagent</T>
                     )

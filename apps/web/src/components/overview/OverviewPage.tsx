@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type CrewStation, resolveCrewFloor } from "@t3tools/client-runtime/state/crew-floor";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { CheckCheckIcon } from "lucide-react";
@@ -261,10 +262,11 @@ export function OverviewPage() {
     </ul>
   );
   const { needs, working, done } = counts;
+  const chiefWorking = chief !== undefined && resolveThreadListRowStatus(chief) === "working";
   const headline =
     needs > 0
       ? gt`${plural({ needs }, { one: part`${{ needs }} thing needs you`, other: part`${{ needs }} things need you` })}`
-      : working > 0
+      : working > 0 || chiefWorking
         ? gt`Nothing needs you right now`
         : done > 0
           ? gt`Everyone is finished`

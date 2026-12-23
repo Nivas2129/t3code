@@ -8,6 +8,7 @@ import {
 } from "./chat/rightPanelSurfacePreload";
 import type { MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
@@ -15,6 +16,8 @@ import {
 import { Atom } from "effect/reactivity";
 import { useProjects, useServerConfigs } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
+import { CrewFace } from "./overview/CrewSprite";
+import { useThreadCrew } from "./overview/useThreadCrew";
 import type {
   ContextMenuItem,
   EnvironmentId,
@@ -841,6 +844,8 @@ function sideChatTabState(shell: EnvironmentThreadShell | null) {
 const NO_THREAD_SHELL = Atom.make<EnvironmentThreadShell | null>(null);
 const selectIsSubagentTab = (shell: EnvironmentThreadShell | null) =>
   shell !== null && shell.lineage.sideChat !== true;
+const selectIsCrewTab = (shell: EnvironmentThreadShell | null) =>
+  shell !== null && sideThreadKindOf(shell) === null;
 const selectSideChatTabTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null
     ? null
@@ -858,10 +863,20 @@ function SideChatTabIcon(props: { environmentId: EnvironmentId | null; threadId:
         );
   const state = useAtomValue(shellAtom, sideChatTabState);
   const isSubagent = useAtomValue(shellAtom, selectIsSubagentTab);
+  const isCrew = useAtomValue(shellAtom, selectIsCrewTab);
+  const member = useThreadCrew(
+    isCrew && props.environmentId !== null
+      ? scopeThreadRef(props.environmentId, props.threadId)
+      : null,
+  );
   const Icon = isSubagent ? Bot : MessagesSquare;
   return (
     <>
-      <Icon className="size-3 shrink-0" />
+      {member ? (
+        <CrewFace member={member} lit className="m-0 size-4" />
+      ) : (
+        <Icon className="size-3 shrink-0" />
+      )}
       {state === null ? null : (
         <span
           className={cn(

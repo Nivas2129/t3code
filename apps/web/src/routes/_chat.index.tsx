@@ -2,7 +2,8 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ScopedProjectRef } from "@t3tools/contracts";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -15,8 +16,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
+import { buildThreadRouteParams } from "../threadRoutes";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useClientSettings } from "../hooks/useSettings";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
@@ -53,6 +56,7 @@ function IndexDraftLanding() {
   const connected = useConnectedEnvironmentIds();
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
+  const chiefEnabled = useClientSettings((settings) => settings.chiefOfStaffEnabled);
   // Read at effect time; this page can stay mounted while the router is already navigating away.
   const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
   const startedAttemptRef = useRef<number | null>(null);
@@ -79,6 +83,27 @@ function IndexDraftLanding() {
   const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
   const attempt = startState.retryRequest;
 
+  /** The Chief of Staff is home, or the Overview until there is one. */
+  const openHome = useEffectEvent((projectRef: ScopedProjectRef) => {
+    if (!chiefEnabled)
+      return handleNewThread(readNewThreadProjectRef(projectRef), { replace: true });
+    const chief = threads.find(
+      (thread) =>
+        thread.source.staffRole === "chief" &&
+        thread.archivedAt === null &&
+        thread.environmentId === primary?.environmentId,
+    );
+    return router.navigate(
+      chief === undefined
+        ? { to: "/overview", replace: true }
+        : {
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(scopeThreadRef(chief.environmentId, chief.id)),
+            replace: true,
+          },
+    );
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
@@ -90,7 +115,7 @@ function IndexDraftLanding() {
       return;
     }
     startedAttemptRef.current = attempt;
-    void handleNewThread(readNewThreadProjectRef(projectRef), { replace: true })
+    void openHome(projectRef)
       .then((opened) => {
         if (opened === null) {
           setStartState((state) => ({ ...state, retryRequest: state.retryRequest + 1 }));
@@ -99,7 +124,7 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject]);
+  }, [attempt, mostRecentProject]);
 
   if (mostRecentProject !== null) {
     return startState.failed ? (

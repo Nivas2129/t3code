@@ -38,6 +38,7 @@ import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuTrigger } from "~/compon
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { plainReply } from "~/hooks/useRunReply";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
@@ -70,6 +71,8 @@ function Question(props: {
   readonly question: ThreadUserInputQuestion;
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
+  /** The text above the card's answers already asks it. */
+  readonly asked: boolean;
   /** The options answer to the number keys. */
   readonly numbered: boolean;
   readonly onChange: (draft: PendingUserInputDraftAnswer) => void;
@@ -79,7 +82,7 @@ function Question(props: {
   return (
     <fieldset disabled={props.disabled} className="flex min-w-0 flex-col gap-3">
       <legend
-        className="mb-3 text-sm font-medium wrap-anywhere"
+        className={props.asked ? "sr-only" : "mb-3 text-sm font-medium wrap-anywhere"}
         dir={textDirection(question.question)}
       >
         {question.question}
@@ -292,6 +295,7 @@ export function InboxCard(props: {
         question={question}
         draft={drafts[question.id]}
         disabled={sending}
+        asked={plainReply(text).includes(plainReply(question.question))}
         numbered={question === openQuestion}
         onChange={(draft) => setDrafts((current) => ({ ...current, [question.id]: draft }))}
       />

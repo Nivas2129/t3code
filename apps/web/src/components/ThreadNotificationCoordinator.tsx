@@ -5,6 +5,7 @@ import {
   type PendingSubagentRequest,
   presentThreadShell,
 } from "@t3tools/client-runtime/state/models";
+import { reportsTo } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadAlertKinds } from "@t3tools/client-runtime/state/thread-alert-kinds";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -230,8 +231,22 @@ export function startThreadNotifications(
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    const { notificationMode, inAppNotificationsEnabled, notificationsOnlyWhenNeeded } =
-      getClientSettings();
+    const {
+      chiefOfStaffEnabled,
+      notificationMode,
+      inAppNotificationsEnabled,
+      notificationsOnlyWhenNeeded,
+    } = getClientSettings();
+    // The chief or lead who gave out the work says how it went, once.
+    if (
+      chiefOfStaffEnabled &&
+      kind === "completion" &&
+      reportsTo(
+        thread,
+        [...(watched.get(environmentId)?.previous.values() ?? [])].map((other) => other.thread),
+      ) !== undefined
+    )
+      return;
     // Only when needed quiets sounds and system notifications for finished turns; toasts are their own setting.
     const mode =
       kind === "completion" &&
@@ -268,6 +283,8 @@ export function startThreadNotifications(
         active.threadId !== thread.id ||
         isThreadPoppedOut(threadRef))
     ) {
+      // The desk above the composer shows what is asked, with the answers beside it.
+      if (kind !== "completion" && document.querySelector("[data-staff-desk]") !== null) return;
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),

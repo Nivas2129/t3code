@@ -59,6 +59,7 @@ export function useOpenQuestion(thread: EnvironmentThreadShell | undefined) {
   };
   return {
     waiting,
+    approval: requests?.approvals[0],
     text: question?.question ?? null,
     options,
     /** Whether an answer in the user's own words fits. */

@@ -15,6 +15,7 @@ import type { useNavigate } from "@tanstack/react-router";
 
 import { getClientSettings } from "../hooks/useSettings";
 import { linkedThreadRouteParams } from "../linkedThreadSurface";
+import { readThreadShell } from "../state/entities";
 import { isElementOfAnyWindow } from "./ownerWindow";
 import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import { isThreadPoppedOut } from "../threadPopoutStore";
@@ -73,6 +74,20 @@ function canOpenThreadInPanel(
     host.threadId !== threadRef.threadId &&
     !isThreadPoppedOut(host)
   );
+}
+
+/**
+ * Opens a thread beside the chief or a lead whose conversation names it, so that conversation stays
+ * in view. False where it should open like any other: from a worker, on the way up to the chief, or
+ * without a panel.
+ */
+export function peekFromStaff(threadRef: ScopedThreadRef, panelRef: ScopedThreadRef | null) {
+  if (!getClientSettings().chiefOfStaffEnabled || !canOpenThreadInPanel(threadRef, panelRef))
+    return false;
+  if (readThreadShell(rightPanelHostRef(panelRef))?.source.staffRole === undefined) return false;
+  if (readThreadShell(threadRef)?.source.staffRole === "chief") return false;
+  useRightPanelStore.getState().openThread(panelRef, threadRef.threadId);
+  return true;
 }
 
 /**

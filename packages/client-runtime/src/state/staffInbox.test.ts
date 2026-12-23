@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { resolveStaffInbox } from "./staffInbox.ts";
+import { endsInQuestion, reportsTo, resolveLedResults, resolveStaffInbox } from "./staffInbox.ts";
 
 const NOW = "2026-04-10T12:00:00.000Z";
 
@@ -61,5 +61,50 @@ describe("resolveStaffInbox", () => {
     expect(ids(inbox.focus)).toEqual(["older", "newer"]);
     expect(ids(inbox.feed)).toEqual(["unread", "newer", "older"]);
     expect(inbox.later.map((row) => row.id)).toEqual(["snoozed"]);
+  });
+});
+
+describe("staff-led results", () => {
+  const at = (minute: string) => `2026-04-10T11:${minute}:00.000Z`;
+  const done = (id: string, minute: string, visited: string, over = {}) =>
+    finished(id, {
+      projectId: "p",
+      environmentId: "e",
+      lastVisitedAt: at(visited),
+      latestRun: { status: "completed", completedAt: at(minute) },
+      ...over,
+    });
+  const chief = (visited: string) =>
+    done("chief", "40", visited, {
+      projectId: "home",
+      source: { staffRole: "chief" },
+      latestUserAuthoredMessageAt: at("10"),
+    });
+  const lead = (over = {}) => done("lead", "35", "00", { source: { staffRole: "lead" }, ...over });
+  const worker = (over = {}) =>
+    done("worker", "30", "00", { source: { createdBy: "agent" }, ...over });
+
+  const told = (crew: ReadonlyArray<EnvironmentThreadShell>) =>
+    resolveLedResults(crew).flatMap((result) => (result.told ? [result.thread.id] : []));
+
+  it("counts a lead's and its worker's results as heard once the chief's answer is read", () => {
+    const crew = [chief("41"), lead(), worker()];
+    expect(told(crew)).toEqual(["lead", "worker"]);
+    expect(told([chief("20"), lead(), worker()])).toEqual([]);
+  });
+
+  it("keeps a result the user asked for themselves, or that came after the answer", () => {
+    const own = lead({ latestUserAuthoredMessageAt: at("20") });
+    const mine = done("mine", "30", "00", { source: { createdBy: "user" } });
+    const late = done("late", "50", "00", { source: { createdBy: "agent" } });
+    const crew = [chief("41"), own, mine, late];
+    expect(told(crew)).toEqual([]);
+    expect(reportsTo(own, crew)).toBeUndefined();
+    expect(reportsTo(late, crew)?.id).toBe("lead");
+  });
+
+  it("hears a question in an agent's last words", () => {
+    expect(endsInQuestion("Done. Open decision: commit and merge into `main`?")).toBe(true);
+    expect(endsInQuestion("Which one? I took the first.")).toBe(false);
   });
 });

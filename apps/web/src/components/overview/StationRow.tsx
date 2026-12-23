@@ -7,7 +7,6 @@ import type { CrewLine, CrewStation } from "@t3tools/client-runtime/state/crew-f
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isStaffThread } from "@t3tools/client-runtime/state/staff-inbox";
 import { useNavigate } from "@tanstack/react-router";
-import * as Option from "effect/Option";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
 import { useState } from "react";
@@ -15,11 +14,9 @@ import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
-import { plainReply, saidThisRun, useRunReply } from "~/hooks/useRunReply";
+import { plainReply, useRunReply } from "~/hooks/useRunReply";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { findLatestTaskList } from "~/session-logic";
-import { useEnvironmentThread } from "~/state/threads";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -27,6 +24,7 @@ import type { CrewMember } from "./crew";
 import { CrewPicker } from "./CrewPicker";
 import { type ReplyChip, ReplyChips } from "./ReplyChips";
 import { useOpenQuestion } from "./useOpenQuestion";
+import { useWorkingWords } from "./useWorkingWords";
 
 const LINE_LIMIT = 3;
 const DOT = { needs: "bg-warning", working: "bg-info", done: "bg-success" } satisfies Record<
@@ -104,17 +102,12 @@ function DoneDetail({ thread }: { readonly thread: EnvironmentThreadShell }) {
 function WorkingDetail({ thread }: { readonly thread: EnvironmentThreadShell }) {
   const m = useMessages();
   const now = Date.parse(useNowMinute());
-  const detail = Option.getOrNull(useEnvironmentThread(thread.environmentId, thread.id).data);
-  const steps = findLatestTaskList(detail)?.steps ?? [];
-  const done = steps.filter((step) => step.status === "completed").length;
-  const step = steps.find((candidate) => candidate.status === "running")?.text;
+  const { text, steps, done } = useWorkingWords(thread);
   const startedAt = thread.latestRun?.startedAt ?? null;
   const elapsed = startedAt === null ? 0 : Math.max(0, now - Date.parse(startedAt));
   // ponytail: assumes the steps left take as long as the ones done. Past run times of the project
   // would guess better once this proves too rough.
   const left = done >= 2 && done < steps.length ? (elapsed / done) * (steps.length - done) : 0;
-  // Agents say what they do next at the end of what they write.
-  const text = step ?? plainReply(saidThisRun(detail, thread)?.trim().split(/\n+/).at(-1) ?? "");
   return (
     <>
       <span

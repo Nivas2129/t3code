@@ -3,21 +3,23 @@ import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/pro
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadContextRecord, ProjectId } from "@t3tools/contracts";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
-import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { peekFromStaff, resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
-import { buildThreadRouteParams } from "~/threadRoutes";
+import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { readThreadShell, useProject } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentThreadShells } from "~/state/threads";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
+import { CrewFace } from "./overview/CrewSprite";
+import { useThreadCrew } from "./overview/useThreadCrew";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
@@ -25,6 +27,8 @@ import { Tooltip, TooltipTrigger } from "./ui/tooltip";
 
 const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.title.trim();
+const selectIsStaff = (shell: EnvironmentThreadShell | null) =>
+  shell?.source.staffRole !== undefined;
 const selectShellProjectId = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.projectId;
 
@@ -40,6 +44,9 @@ export function ThreadContextChip(props: {
   const shellAtom = environmentThreadShells.quietThreadShellAtom(threadRef);
   const shellTitle = useAtomValue(shellAtom, selectShellTitle);
   const shellProjectId = useAtomValue(shellAtom, selectShellProjectId);
+  const staff = useAtomValue(shellAtom, selectIsStaff);
+  const member = useThreadCrew(staff ? threadRef : null);
+  const routeRef = resolveThreadRouteRef(useParams({ strict: false }));
   const lookup = useEnvironmentQuery(
     shellTitle === null && props.projectId === undefined
       ? orchestrationEnvironment.threadLinkMetadata({
@@ -68,9 +75,14 @@ export function ThreadContextChip(props: {
                 to="/$environmentId/$threadId"
                 params={{ environmentId, threadId }}
                 onClick={(event) => {
-                  const shell = readThreadShell(threadRef);
-                  if (shell?.lineage.sideChat !== true || event.button !== 0) return;
+                  if (event.button !== 0) return;
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  const shell = readThreadShell(threadRef);
+                  if (shell?.lineage.sideChat !== true) {
+                    if (view === window && peekFromStaff(threadRef, routeRef))
+                      event.preventDefault();
+                    return;
+                  }
                   // A side chat opens as a tab beside its parent, not as its own page.
                   event.preventDefault();
                   void navigate({
@@ -87,7 +99,9 @@ export function ThreadContextChip(props: {
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {project ? (
+            {member ? (
+              <CrewFace member={member} lit className="m-0 size-[1.25em] self-center" />
+            ) : project ? (
               <ProjectFavicon
                 project={project}
                 fallbackProjects={iconFallbacks}

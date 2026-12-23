@@ -98,7 +98,7 @@ import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-e
 import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
 import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
-import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
+import { openSideThread, resolveThreadOpenRoute, peekFromStaff } from "../../lib/sideChatPane";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
 
@@ -577,6 +577,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       });
       return;
     }
+    if (view === window && peekFromStaff(threadRef, activeThreadRef)) return;
     const routeRef = resolveThreadOpenRoute(threadRef, shell, view !== window);
     if (scopedThreadKey(routeRef) === routeThreadKey) return;
     void navigate({

@@ -55,6 +55,8 @@ import {
   PencilIcon,
   LinkIcon,
 } from "lucide-react";
+import { CrewFace } from "../overview/CrewSprite";
+import { useThreadCrew } from "../overview/useThreadCrew";
 import { Button } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, useModelSwitchNote } from "./V2LifecycleRow";
@@ -585,6 +587,8 @@ export function useScheduledTaskTitle(
 
 export function FoldedMessageHeader(props: {
   icon: LucideIcon;
+  /** Who sent it, in place of `icon`. */
+  face?: ReactNode;
   label: string;
   /** A generic label (not a thread title) never truncates, whatever its length in the UI language. */
   fitLabel?: boolean;
@@ -596,7 +600,7 @@ export function FoldedMessageHeader(props: {
 }) {
   const gt = useGT();
   const Icon = props.icon;
-  const icon = <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />;
+  const icon = props.face ?? <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />;
   const labelClassName = cn(
     "shrink-0 text-muted-foreground",
     props.fitLabel !== true && "max-w-1/2 truncate",
@@ -711,6 +715,7 @@ function UserTimelineRow({
   const [expanded, setExpanded] = useState(false);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const canOpenThreads = use(SideThreadsOpenContext);
+  const senderCrew = useThreadCrew(folded ? senderRef : null);
   const senderTitle =
     useThreadTitle(folded && canOpenThreads ? senderRef : null, ctx.activeThreadEnvironmentId) ||
     sender?.title?.trim();
@@ -1211,6 +1216,7 @@ function UserTimelineRow({
         {folded ? (
           <FoldedMessageHeader
             icon={MessagesSquareIcon}
+            face={senderCrew ? <CrewFace member={senderCrew} lit className="m-0" /> : undefined}
             label={senderLabel}
             fitLabel={!senderTitle}
             summary={foldSummary}

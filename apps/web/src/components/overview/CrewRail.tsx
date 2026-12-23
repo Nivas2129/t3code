@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CrewState,
   type CrewStation,
@@ -8,10 +9,16 @@ import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { LayoutListIcon, PanelLeftOpenIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-import { openCommandPalette } from "~/commandPaletteBus";
+import { isCommandPaletteOpen, openCommandPalette } from "~/commandPaletteBus";
+import {
+  resolveAdjacentThreadId,
+  threadShortcutContext,
+  useThreadJumpHintsVisible,
+} from "~/components/Sidebar.logic";
 import { Button } from "~/components/ui/button";
+import { Kbd } from "~/components/ui/kbd";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useSidebar } from "~/components/ui/sidebar";
@@ -19,9 +26,20 @@ import { useCrewView } from "~/hooks/useCrewView";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { usePrimarySettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import {
+  resolveShortcutCommand,
+  shortcutLabelForCommand,
+  threadJumpCommandForIndex,
+  threadJumpIndexFromCommand,
+  threadTraversalDirectionFromCommand,
+} from "~/keybindings";
 import { cn } from "~/lib/utils";
+import { isModelPickerOpen } from "~/modelPickerVisibility";
+import { blockConfirmationShortcut, isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 
 import { assignCrew, CHIEF_CREW, type CrewMember } from "./crew";
@@ -38,6 +56,8 @@ function RailFace(props: {
   readonly name: string;
   readonly state: CrewState;
   readonly active: boolean;
+  /** The key that opens it, shown while its modifier is held. */
+  readonly jumpLabel: string | null;
   readonly onOpen: () => void;
 }) {
   const m = useMessages();
@@ -69,7 +89,11 @@ function RailFace(props: {
             {props.name.slice(0, 1).toUpperCase()}
           </span>
         )}
-        {dot ? (
+        {props.jumpLabel !== null ? (
+          <span aria-hidden className="absolute right-0.5 bottom-0.5 rounded bg-sidebar">
+            <Kbd>{props.jumpLabel}</Kbd>
+          </span>
+        ) : dot ? (
           <span
             aria-hidden
             className={cn(
@@ -190,6 +214,7 @@ function Rail() {
   const navigate = useNavigate();
   const openStaff = useOpenStaffThread();
   const { toggleSidebar } = useSidebar();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects();
   const threads = useQuietThreadShells();
@@ -206,20 +231,19 @@ function Rail() {
 
   const crew = assignCrew(projects, picks);
   const stations = Object.values(resolveCrewFloor(projects, threads, { now }).stations).flat();
-  // By the last word said to each, so nobody moves when an agent merely finishes.
-  const spokenAt = new Map<string, string>();
-  for (const thread of threads) {
-    if (thread.archivedAt !== null || thread.deletedAt !== null) continue;
-    const at = thread.latestUserMessageAt ?? thread.createdAt;
-    const key = `${thread.environmentId}:${thread.projectId}`;
-    if (at > (spokenAt.get(key) ?? "")) spokenAt.set(key, at);
-  }
-  const saidTo = ({ project }: CrewStation) =>
-    spokenAt.get(`${project.environmentId}:${project.id}`) ?? "";
+  const started = new Set(
+    threads.flatMap((thread) =>
+      thread.archivedAt === null && thread.deletedAt === null
+        ? [`${thread.environmentId}:${thread.projectId}`]
+        : [],
+    ),
+  );
+  const keyOf = ({ project }: CrewStation) => `${project.environmentId}:${project.id}`;
+  // Oldest project first and nobody ever moves, so a face and its key can be learned.
   const busy = stations
-    .filter((station) => saidTo(station) !== "")
-    .sort((left, right) => saidTo(right).localeCompare(saidTo(left)));
-  const quiet = stations.filter((station) => saidTo(station) === "");
+    .filter((station) => started.has(keyOf(station)))
+    .sort((left, right) => left.project.createdAt.localeCompare(right.project.createdAt));
+  const quiet = stations.filter((station) => !started.has(keyOf(station)));
 
   const chief = threads.find(
     (thread) =>
@@ -243,6 +267,55 @@ function Rail() {
       existing: lead?.id,
     });
 
+  const openChief = () =>
+    environmentId === null ? undefined : void openStaff({ environmentId, existing: chief?.id });
+  const onChief = routeThread !== undefined && routeThread.id === chief?.id;
+  const places = [
+    { key: "chief", open: openChief },
+    ...busy.map((station) => ({ key: keyOf(station), open: () => open(station) })),
+  ];
+  const place = onChief
+    ? "chief"
+    : routeThread && `${routeThread.environmentId}:${routeThread.projectId}`;
+  const onKey = useStableCallback((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen())
+      return;
+    if (isInsideKeybindingCapture(event.target)) return;
+    const command = resolveShortcutCommand(event, keybindings, {
+      platform: navigator.platform,
+      matchCommand: (candidate) =>
+        threadTraversalDirectionFromCommand(candidate) !== null ||
+        threadJumpIndexFromCommand(candidate) !== null,
+      readContext: () => threadShortcutContext(routeRef),
+    });
+    const direction = threadTraversalDirectionFromCommand(command);
+    const jump = threadJumpIndexFromCommand(command ?? "");
+    if ((direction === null && jump === null) || blockConfirmationShortcut(event)) return;
+    const key =
+      direction === null
+        ? places[jump!]?.key
+        : resolveAdjacentThreadId({
+            threadIds: places.map((candidate) => candidate.key),
+            currentThreadId: place ?? null,
+            direction,
+          });
+    const target = places.find((candidate) => candidate.key === key);
+    if (target === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    target.open();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window key listener held while the rail is shown.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onKey]);
+  const showJumpHints = useThreadJumpHintsVisible(keybindings, routeRef);
+  const jumpLabel = (index: number) => {
+    const command = showJumpHints ? threadJumpCommandForIndex(index) : null;
+    return command === null ? null : (shortcutLabelForCommand(keybindings, command) ?? null);
+  };
+
   return (
     <nav
       aria-label={gt`Chief of Staff`}
@@ -256,24 +329,22 @@ function Rail() {
             member={CHIEF_CREW}
             name={gt`Chief of Staff`}
             state={chiefState}
-            active={routeThread !== undefined && routeThread.id === chief?.id}
-            onOpen={() => void openStaff({ environmentId, existing: chief?.id })}
+            active={onChief}
+            jumpLabel={jumpLabel(0)}
+            onOpen={openChief}
           />
         )}
       </ul>
       <div className="my-2 h-px w-10 shrink-0 bg-sidebar-border" />
       <ul className="[scrollbar-width:none] flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {busy.map((station) => (
+        {busy.map((station, index) => (
           <RailFace
-            key={`${station.project.environmentId}:${station.project.id}`}
+            key={keyOf(station)}
+            jumpLabel={jumpLabel(index + 1)}
             member={crew.get(station.project.id)}
             name={station.project.title}
             state={station.state}
-            active={
-              routeThread !== undefined &&
-              routeThread.projectId === station.project.id &&
-              routeThread.environmentId === station.project.environmentId
-            }
+            active={place === keyOf(station)}
             onOpen={() => open(station)}
           />
         ))}

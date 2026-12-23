@@ -3251,6 +3251,19 @@ code {
     background: var(--card);
   }
 
+  /* What the crew says stands on their side, whichever way it reached the thread. */
+  [data-user-message-attribution="agent"] {
+    align-items: flex-start;
+    [data-user-message-intent] {
+      display: none;
+    }
+    & > [data-user-message-bubble] {
+      border: 1px solid var(--border);
+      border-radius: 1.25rem;
+      background: transparent;
+    }
+  }
+
   [data-timeline-row-kind="turn-fold"] > * {
     border-bottom-width: 0;
   }

@@ -74,3 +74,73 @@ export function resolveStaffInbox(
   later.sort((left, right) => time(left.snoozedUntil ?? "") - time(right.snoozedUntil ?? ""));
   return { focus: feed.filter((entry) => entry.reason !== "done").reverse(), feed, later };
 }
+
+const spokenAt = (thread: EnvironmentThreadShell) =>
+  thread.latestUserAuthoredMessageAt == null ? 0 : time(thread.latestUserAuthoredMessageAt);
+
+/**
+ * The staff thread that tells the user how `thread` went, or undefined when the user hears it from
+ * the thread itself. A lead answers to the chief and a worker an agent started to its lead, until
+ * the user talks to them directly: they wait where they spoke last.
+ */
+export function reportsTo(
+  thread: EnvironmentThreadShell,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): EnvironmentThreadShell | undefined {
+  const role = thread.source.staffRole;
+  if (role === "chief" || (role === undefined && thread.source.createdBy !== "agent"))
+    return undefined;
+  const above = threads.find(
+    (candidate) =>
+      candidate.archivedAt === null &&
+      candidate.environmentId === thread.environmentId &&
+      (role === "lead"
+        ? candidate.source.staffRole === "chief"
+        : candidate.source.staffRole === "lead" && candidate.projectId === thread.projectId),
+  );
+  if (above === undefined) return undefined;
+  const heardAbove = Math.max(
+    spokenAt(above),
+    ...(role === "lead" ? [] : [reportsTo(above, threads)].map((top) => (top ? spokenAt(top) : 0))),
+  );
+  return heardAbove > spokenAt(thread) ? above : undefined;
+}
+
+/** A lead still says a closing word to nobody after its report; that is no news either. */
+const CLOSING_WORDS_MS = 30_000;
+
+export interface LedResult {
+  readonly thread: EnvironmentThreadShell;
+  /** The chief's or lead's own answer came after it, and the user has read that. */
+  readonly told: boolean;
+}
+
+/** Unread results that someone else reports to the user. */
+export function resolveLedResults(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<LedResult> {
+  const toldAt = (staff: EnvironmentThreadShell) =>
+    staff.latestRun?.completedAt != null && !hasUnseenCompletion(staff)
+      ? time(staff.latestRun.completedAt) + CLOSING_WORDS_MS
+      : 0;
+  const told = (above: EnvironmentThreadShell, at: number): boolean => {
+    if (toldAt(above) >= at) return true;
+    const next = reportsTo(above, threads);
+    return next !== undefined && told(next, at);
+  };
+  return threads.flatMap((thread) => {
+    const { latestRun } = thread;
+    if (
+      thread.archivedAt !== null ||
+      latestRun?.completedAt == null ||
+      latestRun.status !== "completed" ||
+      !hasUnseenCompletion(thread)
+    )
+      return [];
+    const above = reportsTo(thread, threads);
+    return above === undefined ? [] : [{ thread, told: told(above, time(latestRun.completedAt)) }];
+  });
+}
+
+/** Whether an agent's last words ask something, which its question tool should have carried. */
+export const endsInQuestion = (reply: string) => /\?[\s"'”’*_`)\]]*$/.test(reply);
