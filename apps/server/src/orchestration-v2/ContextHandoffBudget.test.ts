@@ -21,6 +21,7 @@ import {
   contextUsageForHandoff,
   DEFAULT_HANDOFF_TOKEN_CAP,
   handoffBudget,
+  isColdStaffContext,
   handoffByteCap,
   handoffCoverage,
   historyCost,
@@ -514,6 +515,22 @@ describe("handoff budget", () => {
         expected,
       );
     }
+  });
+
+  it("gives up only a staff thread's long session, and only once its prompt cache is gone", () => {
+    const hour = 60 * 60 * 1_000;
+    const latest = {
+      usage: { usedTokens: 332_000 },
+      modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "opus" },
+      reportedAt: "2026-04-10T10:00:00.000Z",
+    };
+    const now = Date.parse(latest.reportedAt);
+    assert.isTrue(isColdStaffContext("lead", latest, now + hour + 1));
+    assert.isFalse(isColdStaffContext("lead", latest, now + hour));
+    assert.isFalse(isColdStaffContext(undefined, latest, now + 2 * hour));
+    assert.isFalse(
+      isColdStaffContext("chief", { ...latest, usage: { usedTokens: 60_000 } }, now + 2 * hour),
+    );
   });
 
   it("keeps measured occupancy across a model change", () => {

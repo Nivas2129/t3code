@@ -34,7 +34,9 @@ const wakeLeadWhenDone = Effect.fn("mcp.wakeLeadWhenDone")(
     // A delegated task already reports to its parent.
     if (caller?.staffRole !== "lead" || sent.taskId !== undefined) return;
     const target = yield* threads.getThreadShell(sent.threadId);
-    if (target === null || target.id === caller.id || target.projectId !== caller.projectId) return;
+    // Its report to the chief is no work to wait for.
+    if (target === null || target.staffRole !== undefined || target.projectId !== caller.projectId)
+      return;
     yield* notifyWhenLaunchEnds({
       callerId: caller.id,
       threadId: target.id,

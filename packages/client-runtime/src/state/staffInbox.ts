@@ -80,8 +80,9 @@ const spokenAt = (thread: EnvironmentThreadShell) =>
 
 /**
  * The staff thread that tells the user how `thread` went, or undefined when the user hears it from
- * the thread itself. A lead answers to the chief and a worker an agent started to its lead, until
- * the user talks to them directly: they wait where they spoke last.
+ * the thread itself. A lead answers to the chief and a thread that staff launched to its launcher,
+ * until the user talks to them directly: they wait where they spoke last. Nobody hears back about a
+ * thread that some other agent launched, so that one speaks for itself.
  */
 export function reportsTo(
   thread: EnvironmentThreadShell,
@@ -96,7 +97,8 @@ export function reportsTo(
       candidate.environmentId === thread.environmentId &&
       (role === "lead"
         ? candidate.source.staffRole === "chief"
-        : candidate.source.staffRole === "lead" && candidate.projectId === thread.projectId),
+        : candidate.source.staffRole !== undefined &&
+          candidate.id === thread.source.launchedFrom?.threadId),
   );
   if (above === undefined) return undefined;
   const heardAbove = Math.max(

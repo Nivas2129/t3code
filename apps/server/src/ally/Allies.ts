@@ -491,7 +491,9 @@ const make = Effect.gen(function* () {
       Effect.timeout(Duration.millis(LONG_POLL_MS + 15_000)),
     );
     if (items === undefined) {
-      yield* Effect.sleep("1 second");
+      // An invite that died while we joined never answers, so only a fresh one is asked often.
+      const waited = (yield* Clock.currentTimeMillis) - Date.parse(row.createdAt);
+      yield* Effect.sleep(waited < 5 * 60_000 ? "1 second" : "1 minute");
       return true;
     }
     for (const item of items) {

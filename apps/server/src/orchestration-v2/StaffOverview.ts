@@ -1,0 +1,126 @@
+import {
+  type OrchestrationV2ThreadShell,
+  type Project,
+  ProjectId,
+  repositoryGroupingKeyOf,
+  ThreadId,
+} from "@t3tools/contracts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
+
+const MAX_THREADS = 60;
+const LAST_MESSAGE_LENGTH = 280;
+
+export const StaffOverview = Schema.Struct({
+  /** Every project, so what is missing here does not exist. */
+  projects: Schema.Array(
+    Schema.Struct({
+      projectId: ProjectId,
+      title: Schema.String,
+      folder: Schema.String,
+      repository: Schema.optional(Schema.String),
+      leadThreadId: Schema.optional(ThreadId),
+    }),
+  ),
+  threads: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      /** Carries the title. */
+      link: Schema.String,
+      project: Schema.String,
+      role: Schema.optional(Schema.Literals(["chief", "lead"])),
+      /** `needs_you`, `working`, or how the latest run ended. */
+      state: Schema.String,
+      at: Schema.String,
+      last: Schema.optional(Schema.String),
+    }),
+  ),
+  /** Threads that matched and are not in `threads`. */
+  threadsLeftOut: Schema.Number,
+});
+export type StaffOverview = typeof StaffOverview.Type;
+
+const stateOf = (thread: OrchestrationV2ThreadShell) => {
+  if (thread.pendingRuntimeRequest !== null) return "needs_you";
+  if (
+    thread.activeRunId !== null ||
+    thread.activityRunStatus != null ||
+    backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])
+  )
+    return "working";
+  return thread.status;
+};
+
+/** How a thread stands, and since when. */
+export const threadStanding = (thread: OrchestrationV2ThreadShell) => ({
+  state: stateOf(thread),
+  at: DateTime.formatIso(
+    thread.latestRunCompletedAt ?? thread.latestRunRequestedAt ?? thread.updatedAt,
+  ),
+});
+
+const RANK: Readonly<Record<string, number>> = { needs_you: 0, working: 1 };
+
+/**
+ * All projects and what their threads did since `sinceMs`, in one small answer. The list tools
+ * return whole records in pages: a status question took five calls and 120k tokens through them.
+ */
+export function staffOverview(input: {
+  readonly projects: ReadonlyArray<Project>;
+  readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
+  readonly sinceMs: number;
+  /** The thread that asks knows its own state. */
+  readonly callerId?: ThreadId | undefined;
+  readonly linkOf: (thread: OrchestrationV2ThreadShell) => string;
+}): StaffOverview {
+  const titles = new Map(input.projects.map((project) => [project.id, project.title]));
+  const leads = new Map(
+    input.threads
+      .filter((thread) => thread.staffRole === "lead")
+      .map((thread) => [thread.projectId, thread.id]),
+  );
+  const matching = input.threads
+    .filter(
+      (thread) =>
+        thread.id !== input.callerId && thread.lineage.relationshipToParent !== "subagent",
+    )
+    .map((thread) => ({ thread, ...threadStanding(thread) }))
+    .filter(
+      ({ thread, state, at }) =>
+        state in RANK || (thread.latestRunId !== null && Date.parse(at) >= input.sinceMs),
+    )
+    .toSorted(
+      (left, right) =>
+        (RANK[left.state] ?? 2) - (RANK[right.state] ?? 2) || right.at.localeCompare(left.at),
+    );
+  return {
+    projects: input.projects.map((project) => ({
+      projectId: project.id,
+      title: project.title,
+      folder: project.workspaceRoot,
+      ...(project.repositoryIdentity == null
+        ? {}
+        : { repository: repositoryGroupingKeyOf(project.repositoryIdentity) }),
+      ...(leads.has(project.id) ? { leadThreadId: leads.get(project.id)! } : {}),
+    })),
+    threads: matching.slice(0, MAX_THREADS).map(({ thread, state, at }) => {
+      const message = thread.latestVisibleMessage;
+      const text = message?.text.replaceAll(/\s+/g, " ").trim() ?? "";
+      return {
+        threadId: thread.id,
+        link: input.linkOf(thread),
+        project: titles.get(thread.projectId) ?? thread.projectId,
+        ...(thread.staffRole === undefined ? {} : { role: thread.staffRole }),
+        state,
+        at,
+        ...(text === ""
+          ? {}
+          : {
+              last: `${message?.role === "user" ? "Asked: " : ""}${text.slice(0, LAST_MESSAGE_LENGTH)}${text.length > LAST_MESSAGE_LENGTH ? "…" : ""}`,
+            }),
+      };
+    }),
+    threadsLeftOut: Math.max(0, matching.length - MAX_THREADS),
+  };
+}

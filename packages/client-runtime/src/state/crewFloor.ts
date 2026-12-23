@@ -47,12 +47,17 @@ export function resolveCrewFloor(
     else lines.set(key, [line]);
   };
   for (const { thread, reason, at } of resolveStaffInbox(threads, options).feed)
-    add({ kind: lineKind(reason), thread, at });
+    if (thread.source.staffRole !== "chief") add({ kind: lineKind(reason), thread, at });
 
   const leads = new Map<string, EnvironmentThreadShell>();
   const lastActive = new Map<string, string>();
   for (const thread of threads) {
-    if (thread.archivedAt !== null || thread.deletedAt !== null) continue;
+    if (
+      thread.archivedAt !== null ||
+      thread.deletedAt !== null ||
+      thread.source.staffRole === "chief"
+    )
+      continue;
     const key = keyOf(thread.environmentId, thread.projectId);
     if (thread.source.staffRole === "lead") leads.set(key, thread);
     const at = thread.latestRun?.completedAt ?? thread.latestUserMessageAt ?? thread.updatedAt;
@@ -70,8 +75,9 @@ export function resolveCrewFloor(
   };
   const counts = { needs: 0, working: 0, done: 0 };
   for (const project of projects) {
-    if (project.isScratch || project.archivedAt) continue;
     const key = keyOf(project.environmentId, project.id);
+    // Work that belongs to no project runs in the scratch one. It has a place only while it runs.
+    if (project.archivedAt || (project.isScratch && !lines.has(key))) continue;
     const own = (lines.get(key) ?? []).sort(
       (left, right) =>
         STATE_ORDER[left.kind] - STATE_ORDER[right.kind] || time(right.at) - time(left.at),

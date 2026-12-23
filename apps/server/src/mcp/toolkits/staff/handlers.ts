@@ -1,7 +1,10 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -31,6 +34,32 @@ const handlers = {
         threadId: lead.threadId,
         message: `${input.message}${reportTo}`,
         clientRequestId: input.clientRequestId,
+      });
+    }),
+  ),
+  t3_overview: McpToolAccess.readsHistory((input) =>
+    Effect.gen(function* () {
+      const { caller, threads, scope } = yield* readCaller();
+      const projects = yield* ProjectService.ProjectService;
+      const unavailable = (cause: { readonly message: string }) =>
+        new OrchestratorMcpFailure({ code: "orchestration_error", message: cause.message });
+      // ponytail: reads every active thread's shell, as opening the app does.
+      const [page, snapshot] = yield* Effect.all(
+        [
+          projects
+            .listPage({ cursor: 0, limit: Number.MAX_SAFE_INTEGER })
+            .pipe(Effect.mapError(unavailable)),
+          threads.getShellSnapshot().pipe(Effect.mapError(unavailable)),
+        ],
+        { concurrency: 2 },
+      );
+      const now = yield* Clock.currentTimeMillis;
+      return staffOverview({
+        projects: page.projects,
+        threads: snapshot.threads,
+        sinceMs: now - (input.hours ?? 24) * 60 * 60 * 1_000,
+        callerId: caller?.id,
+        linkOf: (thread) => McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
       });
     }),
   ),

@@ -94,6 +94,7 @@ import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import { ThemeToolkit } from "../../mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../mcp/toolkits/homeWidgets/tools.ts";
+import { StaffToolkit } from "../../mcp/toolkits/staff/tools.ts";
 import { ThreadToolkit } from "../../mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../mcp/toolkits/worktree/tools.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -778,6 +779,11 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         ...(staffRole === undefined ? {} : { staffRole }),
       });
     assert.includeMembers([...(optionsFor("lead").disallowedTools ?? [])], ["Edit", "Agent"]);
+    // Every request of a staff thread rereads its context, so it compacts early.
+    const window = (options: ReturnType<typeof optionsFor>) =>
+      typeof options.settings === "object" ? options.settings.autoCompactWindow : undefined;
+    assert.equal(window(optionsFor("lead")), 150_000);
+    assert.isUndefined(window(optionsFor()));
     assert.isUndefined(optionsFor().disallowedTools);
   });
 
@@ -981,6 +987,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ...Object.values(PreviewControlsToolkit.tools),
       ...Object.values(HtmlToolkit.tools),
       ...Object.values(MessageToolkit.tools),
+      ...Object.values(StaffToolkit.tools),
     ]
       .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
       .map((tool) => `mcp__t3-code__${tool.name}`)

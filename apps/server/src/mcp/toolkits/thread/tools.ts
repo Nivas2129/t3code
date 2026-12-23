@@ -234,6 +234,9 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
         source: Schema.Literals(["title", "user", "assistant"]),
         snippet: Schema.optional(OrchestrationThreadSearchMatch.fields.snippet),
         messageCreatedAt: Schema.optional(OrchestrationThreadSearchMatch.fields.messageCreatedAt),
+        /** For the chief and leads: how the thread stands, so they need not open each match. */
+        state: Schema.optional(Schema.String),
+        at: Schema.optional(Schema.String),
       }),
     ),
   }),

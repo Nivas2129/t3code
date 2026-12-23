@@ -2891,7 +2891,23 @@ const subagentInstructions =
     });
 
 /** The chief and the leads hand work to threads the user can see, so they cannot edit or spawn. */
-const CLAUDE_STAFF_DISALLOWED_TOOLS = ["Edit", "Write", "NotebookEdit", "Agent", "Workflow"];
+const CLAUDE_STAFF_DISALLOWED_TOOLS = [
+  "Edit",
+  "Write",
+  "NotebookEdit",
+  "Agent",
+  "Workflow",
+  // Workers load the skills. These schemas and the skill list were 25k of a staff thread's 41k
+  // starting tokens, and every request reads them again.
+  "Skill",
+  "ScheduleWakeup",
+  "ListAgents",
+  "SendMessage",
+  "ReportFindings",
+  "Artifact",
+];
+/** Staff talk; they don't read code. Every request rereads the context, so theirs compacts early. */
+const CLAUDE_STAFF_AUTO_COMPACT_WINDOW = 150_000;
 
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
@@ -2983,9 +2999,17 @@ export function makeClaudeQueryOptions(input: {
         ? ({ ...input.sdkSettings, ...selectionSettings } as ClaudeSdkSettings)
         : selectionSettings;
   const autoCompactWindow =
-    input.settings?.autoCompactWindow === undefined || input.settings.autoCompactWindow.length === 0
-      ? undefined
-      : input.settings.autoCompactWindow;
+    input.staffRole !== undefined
+      ? String(
+          Math.min(
+            Number(input.settings?.autoCompactWindow) || Infinity,
+            CLAUDE_STAFF_AUTO_COMPACT_WINDOW,
+          ),
+        )
+      : input.settings?.autoCompactWindow === undefined ||
+          input.settings.autoCompactWindow.length === 0
+        ? undefined
+        : input.settings.autoCompactWindow;
   const compactQuerySettings =
     autoCompactWindow === undefined
       ? querySettings
@@ -3023,9 +3047,10 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
-  const browserInstructions =
-    input.mcpServers !== undefined && input.browserToolsAvailable === true;
-  const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  // Staff hand browser and device work to a worker.
+  const worker = input.mcpServers !== undefined && input.staffRole === undefined;
+  const browserInstructions = worker && input.browserToolsAvailable === true;
+  const deviceInstructions = worker && input.deviceToolsAvailable === true;
   const environment =
     input.claudeInChrome === true && browserInstructions && input.environment !== undefined
       ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
@@ -3203,6 +3228,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__orchestrator_capabilities",
   "mcp__t3-code__list_scheduled_tasks",
   "mcp__t3-code__t3_background_wait",
+  "mcp__t3-code__t3_overview",
   "mcp__t3-code__t3_thread_list",
   "mcp__t3-code__t3_thread_wait",
   "mcp__t3-code__t3_worktree_status",

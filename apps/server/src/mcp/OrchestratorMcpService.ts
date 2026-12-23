@@ -4281,7 +4281,10 @@ const make = Effect.gen(function* () {
     sendToThread: Effect.fn("OrchestratorMcpService.sendToThread")(function* (scope, input) {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
       yield* assertLiveCallerForOtherThread(scope, parent, target);
-      yield* assertTargetWithinLimits(limits, target.thread, scope.client);
+      // The chief and leads report to each other, whatever access each project gives its threads.
+      const betweenStaff =
+        parent?.thread.staffRole !== undefined && target.thread.staffRole !== undefined;
+      if (!betweenStaff) yield* assertTargetWithinLimits(limits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread.id);
 
       const mode = input.mode ?? "auto";
@@ -4291,14 +4294,11 @@ const make = Effect.gen(function* () {
         requestKey: key,
         operation: "thread-send",
       });
-      const result = yield* threadManagement
-        .sendToThread({
+      const commandId = stableCommandId({ scope, requestKey: key, operation: "thread-send" });
+      const send = (delivery: { readonly commandId: CommandId; readonly mode: typeof mode }) =>
+        threadManagement.sendToThread({
           projectId: target.thread.projectId,
-          commandId: stableCommandId({
-            scope,
-            requestKey: key,
-            operation: "thread-send",
-          }),
+          commandId: delivery.commandId,
           threadId: input.threadId,
           ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
           // A linked environment's agent has no thread here; the link names it.
@@ -4308,25 +4308,33 @@ const make = Effect.gen(function* () {
           messageId,
           text: input.message,
           attachments: [],
-          mode,
+          mode: delivery.mode,
           ...(input.freshContext ? { freshContext: true } : {}),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           createdBy: "agent",
           creationSource: "mcp",
-        })
-        .pipe(
-          Effect.mapError((error) =>
-            isThreadManagementError(error)
-              ? threadManagementFailure(error)
-              : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
-                  error._tag === "OrchestratorSubagentThreadReadOnlyError"
-                ? failure("thread_not_sendable", error.message)
-                : failure(
-                    "orchestration_error",
-                    `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                  ),
-          ),
-        );
+        });
+      const result = yield* send({ commandId, mode }).pipe(
+        // A lead that waits for the user's answer still gets its work, after the answer.
+        Effect.catchIf(
+          (error) =>
+            mode === "auto" &&
+            target.thread.staffRole !== undefined &&
+            error._tag === "OrchestratorSteerBlockedByQuestionError",
+          () => send({ commandId: CommandId.make(`${commandId}:queued`), mode: "queue" }),
+        ),
+        Effect.mapError((error) =>
+          isThreadManagementError(error)
+            ? threadManagementFailure(error)
+            : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
+                error._tag === "OrchestratorSubagentThreadReadOnlyError"
+              ? failure("thread_not_sendable", error.message)
+              : failure(
+                  "orchestration_error",
+                  `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                ),
+        ),
+      );
       // The key alone names the send, so a replay under it would drop a different message unseen.
       // Compare with what the first send stored, not the message a user may since have edited;
       // with its events pruned, the replay stands.

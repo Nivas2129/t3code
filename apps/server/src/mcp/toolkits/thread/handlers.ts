@@ -33,6 +33,7 @@ import type * as ThreadManagement from "../../../orchestration-v2/ThreadManageme
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
+import { threadStanding } from "../../../orchestration-v2/StaffOverview.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
@@ -52,6 +53,9 @@ export function queueEntry(
   if (run === undefined || message === undefined) return undefined;
   return { queuedRunId: run.id, ...cutQueuedText(message.text, limit) };
 }
+/** Every match costs the chief tokens on each later request. */
+const STAFF_SEARCH_LIMIT = 10;
+
 const dispatch = Effect.fn("mcp.dispatchThreadCommand")(function* (
   threadId: ThreadId | undefined,
   command: (common: { commandId: CommandId; threadId: ThreadId }) => OrchestrationV2Command,
@@ -221,7 +225,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
   ),
   t3_thread_search: McpToolAccess.readsHistory((input) =>
     Effect.gen(function* () {
-      const { caller } = yield* readCaller();
+      const { caller, threads } = yield* readCaller();
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
       const { matches } = yield* threadSearch
@@ -232,12 +236,27 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             input.projectId ?? (caller?.staffRole === "chief" ? undefined : caller?.projectId),
         })
         .pipe(Effect.mapError(unavailable));
+      const linked = matches.map((match) => ({
+        ...match,
+        link: McpInvocationContext.threadLinkFor(scope, match.threadId, match.title),
+      }));
+      const currentThreadId = scope.thread?.threadId ?? null;
+      if (caller?.staffRole === undefined || linked.length === 0)
+        return { currentThreadId, matches: linked };
+      const { threads: shells } = yield* threads
+        .getShellSnapshot({ threadIds: linked.map(({ threadId }) => threadId) })
+        .pipe(Effect.mapError(unavailable));
+      const shellById = new Map(shells.map((shell) => [shell.id, shell]));
       return {
-        currentThreadId: scope.thread?.threadId ?? null,
-        matches: matches.map((match) => ({
-          ...match,
-          link: McpInvocationContext.threadLinkFor(scope, match.threadId, match.title),
-        })),
+        currentThreadId,
+        // Staff threads repeat every request ever made, so they match everything and hold no work.
+        matches: linked
+          .flatMap((match) => {
+            const shell = shellById.get(match.threadId);
+            if (shell?.staffRole !== undefined) return [];
+            return shell === undefined ? [match] : [{ ...match, ...threadStanding(shell) }];
+          })
+          .slice(0, input.limit ?? STAFF_SEARCH_LIMIT),
       };
     }),
   ),

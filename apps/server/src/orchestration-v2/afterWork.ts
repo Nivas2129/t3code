@@ -19,5 +19,5 @@ export function afterWorkWords(rule: AfterWork | undefined): string {
     ...SHIP[rule.upTo],
   ];
   if (steps.length === 0) return "";
-  return `\n\nThe user's standing rule for this project is their go-ahead, so don't ask: once the work does what was asked and its checks pass, ${steps.join(", then ")}, then report. Workers do these steps. Skip what is already done and work that changed no files. Never merge, force-push or push to the default branch unless the user asked for it; stop and ask when checks keep failing or something can't be undone.`;
+  return `\n\nUnless the request said otherwise, the user's standing rule for this project is their go-ahead, so don't ask: once the work does what was asked and its checks pass, ${steps.join(", then ")}, then report. Workers do these steps. Skip what is already done and work that changed no files. Never merge, force-push or push to the default branch unless the user asked for it; stop and ask when checks keep failing or something can't be undone.`;
 }

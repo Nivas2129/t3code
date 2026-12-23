@@ -46,7 +46,13 @@ const finished = {
 describe("resolveCrewFloor", () => {
   it("places each project once, at its most urgent state, with every line it has", () => {
     const floor = resolveCrewFloor(
-      [project("a"), project("b"), project("c"), project("scratch", { isScratch: true })],
+      [
+        project("a"),
+        project("b"),
+        project("c"),
+        project("scratch", { isScratch: true }),
+        project("scratch-2", { isScratch: true }),
+      ],
       [
         thread("a-done", "a", finished),
         thread("a-work", "a", working),
@@ -55,6 +61,8 @@ describe("resolveCrewFloor", () => {
         thread("b-lead", "b", { ...working, source: { staffRole: "lead" } }),
         thread("c-old", "c", { ...asking, archivedAt: NOW }),
         thread("chief", "scratch", { ...working, source: { staffRole: "chief" } }),
+        thread("chief-2", "scratch-2", { ...asking, source: { staffRole: "chief" } }),
+        thread("errand", "scratch", asking),
       ],
       { now: NOW },
     );
@@ -68,12 +76,15 @@ describe("resolveCrewFloor", () => {
       ]),
     );
     expect(placed).toEqual({
-      needs: [["a", "a-ask", "a-work", "a-done"]],
+      needs: [
+        ["a", "a-ask", "a-work", "a-done"],
+        ["scratch", "errand"],
+      ],
       working: [["b", "b-worker", "b-lead"]],
       done: [],
       asleep: [["c"]],
     });
-    expect(floor.counts).toEqual({ needs: 1, working: 3, done: 1 });
+    expect(floor.counts).toEqual({ needs: 2, working: 3, done: 1 });
     expect(floor.stations.working[0]?.lead?.id).toBe("b-lead");
   });
 });

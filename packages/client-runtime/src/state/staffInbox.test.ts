@@ -81,9 +81,9 @@ describe("staff-led results", () => {
       latestUserAuthoredMessageAt: at("10"),
     });
   const lead = (over = {}) => done("lead", "35", "00", { source: { staffRole: "lead" }, ...over });
-  const worker = (over = {}) =>
-    done("worker", "30", "00", { source: { createdBy: "agent" }, ...over });
+  const worker = (over = {}) => done("worker", "30", "00", { source: launched, ...over });
 
+  const launched = { createdBy: "agent", launchedFrom: { threadId: "lead" } };
   const told = (crew: ReadonlyArray<EnvironmentThreadShell>) =>
     resolveLedResults(crew).flatMap((result) => (result.told ? [result.thread.id] : []));
 
@@ -96,11 +96,16 @@ describe("staff-led results", () => {
   it("keeps a result the user asked for themselves, or that came after the answer", () => {
     const own = lead({ latestUserAuthoredMessageAt: at("20") });
     const mine = done("mine", "30", "00", { source: { createdBy: "user" } });
-    const late = done("late", "50", "00", { source: { createdBy: "agent" } });
+    const late = done("late", "50", "00", { source: launched });
+    const stray = done("stray", "30", "00", {
+      source: { createdBy: "agent", launchedFrom: { threadId: "mine" } },
+    });
     const crew = [chief("41"), own, mine, late];
     expect(told(crew)).toEqual([]);
     expect(reportsTo(own, crew)).toBeUndefined();
     expect(reportsTo(late, crew)?.id).toBe("lead");
+    // Its launcher is no lead, so nobody else would tell the user.
+    expect(reportsTo(stray, [...crew, stray])).toBeUndefined();
   });
 
   it("hears a question in an agent's last words", () => {

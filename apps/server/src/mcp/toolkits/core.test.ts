@@ -266,6 +266,12 @@ it.effect(
         projectId: ProjectId.make("mcp-core-other-project"),
         title: "Orange buttons",
       },
+      {
+        ...McpToolAccessTestkit.liveThreadShell(ThreadId.make("mcp-core-lead")),
+        projectId: ProjectId.make("mcp-core-other-project"),
+        title: "Orange lead",
+        staffRole: "lead" as const,
+      },
     ];
     const search = (staffRole?: "chief") =>
       Effect.gen(function* () {

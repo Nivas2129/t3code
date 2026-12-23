@@ -2644,6 +2644,9 @@ export function threadShellFromProjection(
     ...(projection.thread.workflowRun === undefined
       ? {}
       : { workflowRun: projection.thread.workflowRun }),
+    ...(projection.thread.launchedFrom === undefined
+      ? {}
+      : { launchedFrom: projection.thread.launchedFrom }),
     ...(projection.thread.staffRole === undefined
       ? {}
       : { staffRole: projection.thread.staffRole }),
@@ -2957,6 +2960,9 @@ function shellFromState(input: {
     ...(input.state.thread.workflowRun === undefined
       ? {}
       : { workflowRun: input.state.thread.workflowRun }),
+    ...(input.state.thread.launchedFrom === undefined
+      ? {}
+      : { launchedFrom: input.state.thread.launchedFrom }),
     ...(input.state.thread.staffRole === undefined
       ? {}
       : { staffRole: input.state.thread.staffRole }),

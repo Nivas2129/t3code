@@ -6,6 +6,7 @@ import type {
   OrchestrationV2ContextHandoff,
   OrchestrationV2HistoricalMessage,
   OrchestrationV2ProviderThread,
+  OrchestrationV2StaffRole,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { isCompactionCommandMessage, withMessageSenderNote } from "@t3tools/contracts";
@@ -68,6 +69,29 @@ export function latestNativeContextUsage(
     };
   }
   return latest;
+}
+
+const COLD_STAFF_MIN_TOKENS = 100_000;
+// ponytail: the longest prompt cache Anthropic sells. Sessions on the 5-minute one wait longer than
+// they need to; store its lifetime with the usage if that shows up in the bills.
+const PROMPT_CACHE_MAX_MS = 60 * 60 * 1_000;
+
+/**
+ * A staff thread's long session whose prompt cache is gone: the next message would pay for all of
+ * it again, up to 330k tokens for a one-line question. A fresh session with the recent
+ * conversation costs a fraction, and staff keep their knowledge in threads, not in tool output.
+ */
+export function isColdStaffContext(
+  staffRole: OrchestrationV2StaffRole | undefined,
+  latest: ReturnType<typeof latestNativeContextUsage>,
+  nowMs: number,
+): boolean {
+  return (
+    staffRole !== undefined &&
+    latest !== undefined &&
+    latest.usage.usedTokens >= COLD_STAFF_MIN_TOKENS &&
+    nowMs - Date.parse(latest.reportedAt) > PROMPT_CACHE_MAX_MS
+  );
 }
 
 /** Native occupancy survives selection changes; the previous model window and compaction threshold do not. */

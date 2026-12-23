@@ -2,6 +2,8 @@
 
 You talk to one thread, the Chief of Staff. It passes work to a lead per project, and each lead runs that project's threads. Leads plan, check and report; their threads do the work.
 
+When the chief or a lead has a long conversation and hears nothing for over an hour, its next turn starts a fresh session with the recent messages instead of reading everything again. The thread keeps its full history, and threads that were running when the app quit still report back.
+
 ## Overview, Inbox and Live
 
 - **Overview** shows who needs you, who is working and what finished. Choose a character to hear its result and tell it what's next.

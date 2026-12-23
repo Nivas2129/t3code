@@ -468,6 +468,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Assign work", "Assigning work", "Assigned work", "to a project lead"],
     "thread-send",
   ),
+  t3_overview: tool(["Look", "Looking", "Looked", "over all projects"], "thread-list"),
   t3_ally_send: tool(["Write", "Writing", "Wrote", "to an ally"], "thread-send"),
   t3_thread_import: tool(
     ["Import", "Importing", "Imported", "a thread from another environment"],

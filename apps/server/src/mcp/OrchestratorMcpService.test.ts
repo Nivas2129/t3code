@@ -1318,6 +1318,90 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
     }),
   );
 
+  it.effect("gets a message between staff through a question and a difference in access", () =>
+    Effect.gen(function* () {
+      const chiefId = ThreadId.make("thread:mcp-staff-chief");
+      const leadId = ThreadId.make("thread:mcp-staff-lead");
+      const sentRun = makeRun({
+        id: RunId.make("run:mcp-staff"),
+        threadId: leadId,
+        status: "queued",
+      });
+      const send = (staffRole: "lead" | undefined, narrow: boolean) =>
+        Effect.gen(function* () {
+          const modes: Array<string | undefined> = [];
+          const chief = makeThreadProjection(chiefId, {
+            thread: {
+              staffRole: "chief",
+              ...(narrow ? { runtimeMode: "approval-required" as const } : {}),
+            },
+            runs: [makeRun({ id: RunId.make("run:chief"), threadId: chiefId, status: "running" })],
+          });
+          const target = makeThreadProjection(leadId, {
+            thread: staffRole === undefined ? {} : { staffRole },
+          });
+          const result = yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.sendToThread(
+              {
+                environmentId: EnvironmentId.make("environment:mcp-staff"),
+                requestNamespace: "provider-session:mcp-staff",
+                thread: {
+                  threadId: chiefId,
+                  providerSessionId: "provider-session:mcp-staff",
+                  providerInstanceId: ProviderInstanceId.make("codex"),
+                },
+                client: undefined,
+                capabilities: new Set(["orchestration"]),
+                issuedAt: 1,
+              },
+              { threadId: leadId, message: "Next job", clientRequestId: "k" },
+            );
+          }).pipe(
+            Effect.provide(
+              layerOrchestratorMcp({
+                wrapThreads: (real) =>
+                  ThreadManagementService.ThreadManagementService.of({
+                    ...real,
+                    getThreadRecords: (threadId) =>
+                      Effect.succeed(threadId === chiefId ? chief : target),
+                    getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
+                    getProjectThreadRecords: () => Effect.succeed(target),
+                    sendToThread: (input) => {
+                      modes.push(input.mode);
+                      return input.mode === "queue"
+                        ? Effect.succeed({
+                            run: sentRun,
+                            delivery: "queued" as const,
+                            dispatch: emptyDispatchResult,
+                          } as never)
+                        : Effect.fail(
+                            new Orchestrator.OrchestratorSteerBlockedByQuestionError({
+                              commandId: input.commandId,
+                              threadId: input.threadId,
+                              requestIds: [],
+                            }),
+                          );
+                    },
+                  }),
+              }),
+            ),
+            Effect.result,
+          );
+          return { modes, code: Result.isFailure(result) ? result.failure.code : "sent" };
+        });
+      assert.deepEqual(yield* send("lead", true), { modes: ["auto", "queue"], code: "sent" });
+      assert.deepEqual(yield* send(undefined, false), {
+        modes: ["auto"],
+        code: "thread_not_sendable",
+      });
+      assert.deepEqual(yield* send(undefined, true), {
+        modes: [],
+        code: "runtime_mode_escalation_denied",
+      });
+    }),
+  );
+
   it.effect("refuses to cancel a task whose child now runs above the parent's modes", () =>
     Effect.gen(function* () {
       const parentThreadId = ThreadId.make("thread:mcp-cancel-dispose-failed-parent");

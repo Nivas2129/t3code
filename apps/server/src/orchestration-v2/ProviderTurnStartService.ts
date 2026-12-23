@@ -89,6 +89,7 @@ import {
   estimateTextTokens,
   contextUsageForHandoff,
   historicalMessage,
+  isColdStaffContext,
   latestNativeContextUsage,
 } from "@t3tools/provider-core/server/handoffBudget";
 import {
@@ -2413,7 +2414,9 @@ export const layer: Layer.Layer<
       let portableForkFallback: OrchestrationV2ContextHandoff | undefined;
       let recoveryTurnItem: OrchestrationV2TurnItem | undefined;
       // The summary handoff, its transfer and the item showing it, for a turn moved to a fresh session.
-      const recoveryRecords = Effect.fn("ProviderTurnStartService.recoveryRecords")(function* () {
+      const recoveryRecords = Effect.fn("ProviderTurnStartService.recoveryRecords")(function* (
+        title = "Recovered context",
+      ) {
         if (rewoundHandoff !== undefined)
           return { handoff: rewoundHandoff, turnItem: undefined, events: [] };
         const recovery = yield* recoveryHandoff;
@@ -2448,7 +2451,7 @@ export const layer: Layer.Layer<
             placement: "run_start",
           }),
           status: "completed",
-          title: "Recovered context",
+          title,
           startedAt: createdAt,
           completedAt: createdAt,
           updatedAt: createdAt,
@@ -2820,6 +2823,17 @@ export const layer: Layer.Layer<
             (handoff) =>
               handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId,
           );
+        const coldStaffContext =
+          session.driver === "claudeAgent" &&
+          !slashCommand &&
+          !manualResume &&
+          run.restartContinuationOfRunId === undefined &&
+          isColdStaffContext(
+            projection.thread.staffRole,
+            latestNativeContextUsage(projection, providerThread),
+            DateTime.toEpochMillis(yield* DateTime.now),
+          ) &&
+          !(yield* hasPendingWork(providerThread));
         // The failed start that this run retries can leave the thread loaded, and then no load
         // tells the provider which run its restart load is for.
         if (
@@ -2835,7 +2849,8 @@ export const layer: Layer.Layer<
         const resumed = yield* Effect.result(
           uncertainDelivery ||
             (nativeSessionLacksKeptTurns && !nativeSessionUnprompted) ||
-            rejectedHistory
+            rejectedHistory ||
+            coldStaffContext
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -2846,7 +2861,9 @@ export const layer: Layer.Layer<
                     ? "Uncertain native history injection"
                     : nativeSessionLacksKeptTurns
                       ? "Native session holds none of the kept conversation"
-                      : "Rejected native history",
+                      : rejectedHistory
+                        ? "Rejected native history"
+                        : "Cold staff context",
                 }),
               )
             : session.resumeThread({
@@ -2935,9 +2952,11 @@ export const layer: Layer.Layer<
               ? "native_session_lacks_kept_turns"
               : rejectedHistory
                 ? "rejected_native_history"
-                : resumed._tag === "Success"
-                  ? "handoff_budget_exhausted"
-                  : "resume_failed",
+                : coldStaffContext
+                  ? "cold_staff_context"
+                  : resumed._tag === "Success"
+                    ? "handoff_budget_exhausted"
+                    : "resume_failed",
           errorTag: resumed._tag === "Failure" ? resumed.failure._tag : "ContextHandoffBudgetError",
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native
@@ -3015,7 +3034,7 @@ export const layer: Layer.Layer<
           handoff,
           turnItem: handoffTurnItem,
           events: recoveryEventList,
-        } = yield* recoveryRecords();
+        } = yield* recoveryRecords(coldStaffContext ? "Continued with recent context" : undefined);
         const replacementWrite = yield* eventSink.writeIfRunCurrent({
           threadId: projection.thread.id,
           runId: run.id,
