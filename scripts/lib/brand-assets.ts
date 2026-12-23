@@ -15,6 +15,15 @@ export const BRAND_ASSET_PATHS = {
   productionWebIcon192Png: "assets/prod/t3-black-web-icon-192x192.png",
   productionWebIcon512Png: "assets/prod/t3-black-web-icon-512x512.png",
 
+  // This fork's own icon; run assets/chief/export.py after changing art.png.
+  chiefMacIconPng: "assets/chief/macos-1024.png",
+  chiefWebFaviconIco: "assets/chief/favicon.ico",
+  chiefWebFavicon16Png: "assets/chief/favicon-16x16.png",
+  chiefWebFavicon32Png: "assets/chief/favicon-32x32.png",
+  chiefWebAppleTouchIconPng: "assets/chief/apple-touch-icon.png",
+  chiefWebIcon192Png: "assets/chief/icon-192x192.png",
+  chiefWebIcon512Png: "assets/chief/icon-512x512.png",
+
   nightlyIconComposerProject: "assets/nightly/app-icon.icon",
   nightlyIosIconPng: "assets/nightly/nightly-ios-1024.png",
   nightlyMacIconPng: "assets/nightly/nightly-macos-1024.png",
@@ -37,7 +46,7 @@ export const BRAND_ASSET_PATHS = {
   developmentWebIcon512Png: "assets/dev/blueprint-web-icon-512x512.png",
 } as const;
 
-export type WebAssetBrand = "development" | "nightly" | "production";
+export type WebAssetBrand = "development" | "nightly" | "production" | "chief";
 
 export const WEB_ASSET_CHANNELS = ["latest", "nightly"] as const;
 
@@ -85,6 +94,14 @@ const WEB_ICON_SOURCE_PATHS_BY_BRAND = {
     appleTouchIconPng: BRAND_ASSET_PATHS.productionWebAppleTouchIconPng,
     icon192Png: BRAND_ASSET_PATHS.productionWebIcon192Png,
     icon512Png: BRAND_ASSET_PATHS.productionWebIcon512Png,
+  },
+  chief: {
+    faviconIco: BRAND_ASSET_PATHS.chiefWebFaviconIco,
+    favicon16Png: BRAND_ASSET_PATHS.chiefWebFavicon16Png,
+    favicon32Png: BRAND_ASSET_PATHS.chiefWebFavicon32Png,
+    appleTouchIconPng: BRAND_ASSET_PATHS.chiefWebAppleTouchIconPng,
+    icon192Png: BRAND_ASSET_PATHS.chiefWebIcon192Png,
+    icon512Png: BRAND_ASSET_PATHS.chiefWebIcon512Png,
   },
 } as const satisfies Record<WebAssetBrand, Record<keyof typeof WEB_ICON_TARGET_FILENAMES, string>>;
 

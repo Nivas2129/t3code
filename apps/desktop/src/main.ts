@@ -97,6 +97,10 @@ if (process.argv.includes("--version")) {
   Electron.app.exit(0);
 }
 
+// Clerk's bridge claims the renderer scheme at startup, which would take t3code:// links from the
+// T3 Code app installed beside this fork.
+Electron.app.setAsDefaultProtocolClient = () => false;
+
 const layerDesktopEnvironment = Layer.unwrap(
   Effect.gen(function* () {
     const metadata = yield* Effect.service(ElectronApp.ElectronApp).pipe(

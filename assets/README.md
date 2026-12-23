@@ -12,6 +12,10 @@ Run `vp run icons:export` from the repository root to regenerate the tracked iOS
 
 Exporting requires Icon Composer 2 or newer on macOS. The script selects the newest compatible exporter from Xcode or a standalone Icon Composer installation and pins design generation 26. Set `ICON_COMPOSER_TOOL` to the full path of `Icon Composer.app/Contents/Executables/ictool` to override automatic discovery.
 
+## Chief of Staff icon
+
+This fork's desktop app uses `chief/`. Replace `chief/art.png` (square, full bleed) and run `python3 assets/chief/export.py` (needs Pillow) to cut the macOS and web icons.
+
 ## macOS exports
 
 Icon Composer's command-line exporter does not expose the `macOS pre-Tahoe` preset. A plain command-line `macOS` export is full bleed and is not suitable for the desktop app, so the export script intentionally leaves the tracked macOS PNGs unchanged and prints a reminder after every run.
