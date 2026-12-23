@@ -1,6 +1,13 @@
 import type { SVGProps } from "react";
 
-/** This fork's mark, the king from its app icon, wherever upstream shows its wordmark. */
+import appIconUrl from "../../../../assets/chief/apple-touch-icon.png";
+
+/** The installed app's icon, for beside its name. Fixed, as `public/` has upstream's icon in dev. */
+export function AppIcon(props: { readonly className?: string }) {
+  return <img src={appIconUrl} alt="" className={props.className} />;
+}
+
+/** The king from the app icon in one color, for rows of plain glyphs. */
 export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

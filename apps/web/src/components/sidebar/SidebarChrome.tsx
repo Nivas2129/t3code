@@ -18,7 +18,7 @@ import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { T3Wordmark } from "../T3Wordmark";
+import { AppIcon } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -198,7 +198,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark() {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-hidden className="size-4 shrink-0" />
+      <AppIcon className="size-5 shrink-0" />
       <span className="truncate">
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
         {"Chief of Staff"}

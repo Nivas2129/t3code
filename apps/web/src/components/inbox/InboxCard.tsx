@@ -20,13 +20,15 @@ import {
   derivePendingThreadRequests,
   type ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { CheckIcon, ClockIcon, CrownIcon } from "lucide-react";
+import { CheckIcon, ClockIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import * as Option from "effect/Option";
 import { type ReactNode, useEffect, useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
+import { CHIEF_CREW } from "~/components/overview/crew";
+import { CrewFace } from "~/components/overview/CrewSprite";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSnoozePresets, type SnoozePreset } from "~/components/Sidebar.snooze";
 import { Badge } from "~/components/ui/badge";
@@ -60,7 +62,7 @@ export function InboxThreadIcon(props: {
   readonly project: EnvironmentProject | undefined;
 }) {
   if (props.entry.thread.source.staffRole === "chief" || props.project === undefined)
-    return <CrownIcon aria-hidden className="size-4 shrink-0 text-warning" />;
+    return CHIEF_CREW ? <CrewFace member={CHIEF_CREW} lit /> : null;
   return <ProjectFavicon project={props.project} className="size-4 shrink-0" />;
 }
 

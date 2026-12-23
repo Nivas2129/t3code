@@ -72,7 +72,6 @@ import {
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
-  CrownIcon,
   InboxIcon,
   LayoutListIcon,
   FolderIcon,
@@ -297,6 +296,7 @@ import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
+import { T3Wordmark } from "./T3Wordmark";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
@@ -2038,7 +2038,7 @@ function OpenCommandPaletteDialog(props: {
     value: "action:toggle-chief-of-staff",
     title: chiefOfStaffEnabled ? gt`Turn off Chief of Staff` : gt`Turn on Chief of Staff`,
     searchTerms: ["toggle chief of staff", "project leads", "inbox", gt`Chief of Staff`],
-    icon: <CrownIcon className={ITEM_ICON_CLASS} />,
+    icon: <T3Wordmark aria-hidden className={ITEM_ICON_CLASS} />,
     run: () => updateClientSettings({ chiefOfStaffEnabled: !chiefOfStaffEnabled }),
   });
   if (chiefOfStaffEnabled) {

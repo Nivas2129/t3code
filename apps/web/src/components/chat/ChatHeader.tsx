@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import { ChevronDownIcon, CrownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -55,6 +55,8 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { CHIEF_CREW } from "../overview/crew";
+import { CrewFace } from "../overview/CrewSprite";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -386,8 +388,8 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {isChief ? (
-            <CrownIcon aria-hidden className="me-1.5 size-4 shrink-0 text-warning" />
+          {isChief && CHIEF_CREW ? (
+            <CrewFace member={CHIEF_CREW} lit className="m-0 me-1.5" />
           ) : null}
           {renamingTitle !== null ? (
             <input

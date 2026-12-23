@@ -4,7 +4,7 @@ import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { CrownIcon, InboxIcon, LayoutListIcon } from "lucide-react";
+import { InboxIcon, LayoutListIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
@@ -139,13 +139,7 @@ export function SidebarStaffRows(props: {
       </StaffRow>
       {environmentId === null ? null : (
         <StaffRow
-          icon={
-            CHIEF_CREW === undefined ? (
-              <CrownIcon aria-hidden className="text-warning" />
-            ) : (
-              <CrewFace member={CHIEF_CREW} />
-            )
-          }
+          icon={CHIEF_CREW ? <CrewFace member={CHIEF_CREW} /> : null}
           active={
             chief !== undefined &&
             props.routeThreadKey === scopedThreadKey(scopeThreadRef(chief.environmentId, chief.id))
