@@ -111,6 +111,8 @@ import {
   PreviewStandardToolkit,
 } from "./toolkits/preview/tools.ts";
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
+import * as StaffHandlers from "./toolkits/staff/handlers.ts";
+import { StaffToolkit } from "./toolkits/staff/tools.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
@@ -1129,6 +1131,7 @@ const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
   "delegate_task",
   "create_threads",
   "t3_thread_launch",
+  "t3_lead_assign",
   "t3_thread_send",
   "t3_thread_send_attachments",
   "schedule_task",
@@ -1633,6 +1636,10 @@ const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, Workflow
 
 export const layerMessageToolkit = servedToolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
+const layerStaffToolkit = servedToolkitRegistration(StaffToolkit, StaffHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+);
+
 const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   WorktreeToolkit,
   WorktreeHandlers.layer,
@@ -1750,6 +1757,7 @@ export const layerTools = Layer.mergeAll(
   layerHomeWidgetToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
+  layerStaffToolkit,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,

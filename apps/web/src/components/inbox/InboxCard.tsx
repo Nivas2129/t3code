@@ -1,0 +1,345 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import {
+  buildPendingUserInputAnswers,
+  isPendingUserInputOptionSelected,
+  setPendingUserInputCustomAnswer,
+  togglePendingUserInputOptionSelection,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  type AtomCommandResult,
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { StaffInboxEntry, StaffInboxReason } from "@t3tools/client-runtime/state/staff-inbox";
+import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  derivePendingThreadRequests,
+  type ThreadUserInputQuestion,
+} from "@t3tools/client-runtime/state/thread-requests";
+import { CheckIcon, ClockIcon, CrownIcon } from "lucide-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import * as Option from "effect/Option";
+import { type ReactNode, useState } from "react";
+
+import ChatMarkdown from "~/components/ChatMarkdown";
+import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
+import { ProjectFavicon } from "~/components/ProjectFavicon";
+import { resolveSnoozePresets, type SnoozePreset } from "~/components/Sidebar.snooze";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Spinner } from "~/components/ui/spinner";
+import { Textarea } from "~/components/ui/textarea";
+import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useMarkThreadVisited, useThreadActions } from "~/hooks/useThreadActions";
+import { newMessageId } from "~/lib/utils";
+import { startComposerTurn, threadEnvironment, useEnvironmentThread } from "~/state/threads";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+import { textDirection } from "~/textDirection";
+
+export const INBOX_REASON = {
+  question: { label: msg("Needs you"), variant: "warning" },
+  approval: { label: msg("Needs approval"), variant: "warning" },
+  action: { label: msg("Needs you"), variant: "warning" },
+  failed: { label: msg("Stopped"), variant: "error" },
+  done: { label: msg("Finished"), variant: "success" },
+} as const satisfies Record<StaffInboxReason, unknown>;
+
+/** Models mark the choice they would make in its label; the card shows that as a tag. */
+const RECOMMENDED = /\s*\(recommended\)\s*$/i;
+
+export function InboxThreadIcon(props: {
+  readonly entry: Pick<StaffInboxEntry, "thread">;
+  readonly project: EnvironmentProject | undefined;
+}) {
+  if (props.entry.thread.source.staffRole === "chief" || props.project === undefined)
+    return <CrownIcon aria-hidden className="size-4 shrink-0 text-warning" />;
+  return <ProjectFavicon project={props.project} className="size-4 shrink-0" />;
+}
+
+function Question(props: {
+  readonly question: ThreadUserInputQuestion;
+  readonly draft: PendingUserInputDraftAnswer | undefined;
+  readonly disabled: boolean;
+  readonly onChange: (draft: PendingUserInputDraftAnswer) => void;
+}) {
+  const gt = useGT();
+  const { question, draft } = props;
+  return (
+    <fieldset disabled={props.disabled} className="flex min-w-0 flex-col gap-3">
+      <legend
+        className="mb-3 text-sm font-medium wrap-anywhere"
+        dir={textDirection(question.question)}
+      >
+        {question.question}
+      </legend>
+      {question.options.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {question.options.map((option) => {
+            const value = option.value ?? option.label;
+            const selected = isPendingUserInputOptionSelected(question, draft, value);
+            return (
+              <Button
+                key={value}
+                size="multiline"
+                variant={selected ? "default" : "outline"}
+                aria-pressed={selected}
+                title={option.description}
+                onClick={() =>
+                  props.onChange(togglePendingUserInputOptionSelection(question, draft, value))
+                }
+              >
+                {selected ? <CheckIcon /> : null}
+                <span className="text-start">{option.label.replace(RECOMMENDED, "")}</span>
+                {RECOMMENDED.test(option.label) ? (
+                  <span className="text-xs font-normal opacity-70">
+                    <T>Recommended</T>
+                  </span>
+                ) : null}
+              </Button>
+            );
+          })}
+        </div>
+      ) : null}
+      {question.allowCustomAnswer === false ? null : (
+        <Textarea
+          rows={1}
+          aria-label={gt`Your answer`}
+          placeholder={
+            question.options.length > 0 ? gt`Or answer in your own words` : gt`Type your answer`
+          }
+          value={draft?.customAnswer ?? ""}
+          onChange={(event) =>
+            props.onChange(setPendingUserInputCustomAnswer(question, draft, event.target.value))
+          }
+        />
+      )}
+    </fieldset>
+  );
+}
+
+function LaterMenu(props: { readonly entry: StaffInboxEntry; readonly now: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { snoozeThread } = useThreadActions();
+  const [presets, setPresets] = useState<ReadonlyArray<SnoozePreset>>([]);
+  const { thread } = props.entry;
+  if (!canSnooze(thread, { now: props.now })) return null;
+  return (
+    <Menu
+      onOpenChange={(open) => {
+        if (open)
+          setPresets(resolveSnoozePresets(new Date(), timestampFormat, thread.environmentId, m));
+      }}
+    >
+      <MenuTrigger render={<Button variant="ghost" />}>
+        <ClockIcon />
+        <T>Later</T>
+      </MenuTrigger>
+      <MenuPopup align="end" aria-label={gt`Come back to this later`}>
+        {presets.map((preset) => (
+          <MenuItem
+            key={preset.id}
+            onClick={() => {
+              void snoozeThread(
+                scopeThreadRef(thread.environmentId, thread.id),
+                preset.snoozedUntil,
+              );
+            }}
+          >
+            {preset.label}
+            <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** One thing that waits on the user, answerable without opening its thread. */
+export function InboxCard(props: {
+  readonly entry: StaffInboxEntry;
+  readonly project: EnvironmentProject | undefined;
+  readonly now: string;
+  readonly canSkip: boolean;
+  readonly onSkip: () => void;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { entry, project } = props;
+  const { thread } = entry;
+  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+  const detail = Option.getOrNull(useEnvironmentThread(thread.environmentId, thread.id).data);
+  const respond = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
+    reportFailure: false,
+  });
+  const startTurn = useOrchestrationCommand(startComposerTurn, { reportFailure: false });
+  const markVisited = useMarkThreadVisited();
+  const { settleThread } = useThreadActions();
+  const [drafts, setDrafts] = useState<Record<string, PendingUserInputDraftAnswer>>({});
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const requests = detail === null ? null : derivePendingThreadRequests(detail);
+  const approval = requests?.approvals[0];
+  const input = approval === undefined ? requests?.userInputs[0] : undefined;
+  const answerable = input !== undefined && input.responseCapability !== "not_resumable";
+  const answers = answerable ? buildPendingUserInputAnswers(input.questions, drafts) : null;
+  const message = detail?.messages.findLast(
+    (candidate) => candidate.role === "assistant" && candidate.text.trim() !== "",
+  );
+  const text = message?.text ?? thread.source.latestVisibleMessage?.text ?? "";
+  const takesNote = entry.reason === "failed";
+
+  const report = (result: AtomCommandResult<unknown, unknown>, title: string) => {
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title,
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
+      }),
+    );
+  };
+
+  const finish = async () => {
+    if (sending) return;
+    setSending(true);
+    if (answerable && answers !== null) {
+      report(
+        await respond({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.id, requestId: input.requestId, answers },
+        }),
+        gt`Could not send your answer`,
+      );
+    } else if (note.trim() !== "") {
+      report(
+        await startTurn({
+          environmentId: thread.environmentId,
+          input: {
+            threadId: thread.id,
+            message: {
+              messageId: newMessageId(),
+              role: "user",
+              text: note.trim(),
+              attachments: [],
+            },
+            runtimeMode: thread.runtimeMode,
+            interactionMode: thread.interactionMode,
+          },
+        }),
+        gt`Could not send your message`,
+      );
+    } else {
+      markVisited(threadRef, new Date().toISOString());
+      // The chief and the leads stay; for a worker, done means it can leave the list.
+      if (thread.source.staffRole === undefined)
+        report(await settleThread(threadRef), gt`Could not settle the thread`);
+    }
+    setSending(false);
+  };
+
+  let body: ReactNode = null;
+  if (detail === null) body = <Spinner className="mx-auto my-6" />;
+  else if (approval !== undefined)
+    body = (
+      <ChildApproval
+        entry={{ thread: threadRef, title: thread.title, approval }}
+        onOpenThread={props.onOpen}
+      />
+    );
+  else if (answerable)
+    body = input.questions.map((question) => (
+      <Question
+        key={question.id}
+        question={question}
+        draft={drafts[question.id]}
+        disabled={sending}
+        onChange={(draft) => setDrafts((current) => ({ ...current, [question.id]: draft }))}
+      />
+    ));
+  else if (thread.pendingSubagentRequest === "approval")
+    body = <ChildThreadApprovals threadRef={threadRef} onOpenThread={props.onOpen} />;
+  else if (takesNote)
+    body = (
+      <>
+        {thread.runtime?.lastError ? (
+          <p className="text-sm text-destructive-foreground wrap-anywhere">
+            {thread.runtime.lastError}
+          </p>
+        ) : null}
+        <Textarea
+          rows={1}
+          disabled={sending}
+          aria-label={gt`Add a note`}
+          placeholder={gt`Tell it what to do next`}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </>
+    );
+
+  return (
+    <article
+      aria-label={thread.title}
+      className="relative flex min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg/5"
+    >
+      <header className="flex min-w-0 items-center gap-2 border-b border-border px-4 py-3">
+        <InboxThreadIcon entry={entry} project={project} />
+        <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(thread.title)}>
+          {thread.title}
+        </h2>
+        <Badge variant={INBOX_REASON[entry.reason].variant}>
+          {m(INBOX_REASON[entry.reason].label)}
+        </Badge>
+        <span className="ms-auto shrink-0 text-xs text-muted-foreground">
+          {formatRelativeTimeLabel(entry.at, m)}
+        </span>
+      </header>
+      <div className="flex min-w-0 flex-col gap-4 px-4 py-4">
+        {text === "" ? null : (
+          <div className="max-h-[40vh] min-w-0 overflow-y-auto">
+            <ChatMarkdown
+              text={text}
+              cwd={thread.worktreePath ?? project?.workspaceRoot}
+              threadRef={threadRef}
+              environmentId={thread.environmentId}
+            />
+          </div>
+        )}
+        {body}
+      </div>
+      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
+        <span className="me-auto">
+          <Button variant="ghost" onClick={props.onOpen}>
+            <T>Open thread</T>
+          </Button>
+        </span>
+        <LaterMenu entry={entry} now={props.now} />
+        {props.canSkip ? (
+          <Button variant="ghost" onClick={props.onSkip}>
+            <T context="verb, leave this item for now and show the next one">Skip</T>
+          </Button>
+        ) : null}
+        {answerable || takesNote ? (
+          <Button
+            disabled={sending || (answerable && answers === null)}
+            onClick={() => void finish()}
+          >
+            <CheckIcon />
+            {takesNote && note.trim() !== "" ? <T>Send</T> : <T>Done</T>}
+          </Button>
+        ) : null}
+      </footer>
+    </article>
+  );
+}

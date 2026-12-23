@@ -4192,6 +4192,7 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              isChief={activeThreadShell?.source.staffRole === "chief"}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null

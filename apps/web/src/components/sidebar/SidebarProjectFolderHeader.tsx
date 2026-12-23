@@ -16,6 +16,7 @@ import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { StaffThreadMeta } from "./SidebarStaffRows";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 
@@ -37,6 +38,10 @@ function folderSection(group: SidebarProjectSnapshot) {
   return group.archived ? "archived" : group.pinned ? "pinned" : "open";
 }
 
+/** Hangs folders and their rows under the Chief of Staff, where the list sets `data-staff-tree`. */
+export const STAFF_TREE_ITEM_CLASS_NAME =
+  "in-data-staff-tree:relative in-data-staff-tree:ps-4 in-data-staff-tree:before:pointer-events-none in-data-staff-tree:before:absolute in-data-staff-tree:before:-top-px in-data-staff-tree:before:bottom-0 in-data-staff-tree:before:start-4 in-data-staff-tree:before:border-s in-data-staff-tree:before:border-sidebar-foreground/15";
+
 /** The folder's sidebar tree row; its thread rows name it as their parent. */
 export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
@@ -49,6 +54,14 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  /** With a Chief of Staff, the row opens the project's lead and only the chevron folds. */
+  staff:
+    | {
+        readonly lead: EnvironmentThreadShell | undefined;
+        readonly active: boolean;
+        readonly onOpen: (group: SidebarProjectSnapshot) => void;
+      }
+    | undefined;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onDragProject: ((key: string | null) => void) | undefined;
@@ -64,7 +77,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads } = props;
+  const { group, collapsed, hiddenThreads, staff } = props;
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
@@ -93,13 +106,17 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
+      className={cn(
+        "group/project-folder relative list-none",
+        staff === undefined ? "mt-2 first:mt-0" : STAFF_TREE_ITEM_CLASS_NAME,
+      )}
     >
       <button
         type="button"
         data-sidebar-row={rowId}
         data-project-folder={group.projectKey}
-        aria-expanded={!collapsed}
+        aria-expanded={staff === undefined ? !collapsed : undefined}
+        aria-current={staff?.active ? "page" : undefined}
         draggable={!!props.onDragProject}
         onDragStart={(event) => {
           event.dataTransfer.setData(PROJECT_DRAG_TYPE, "");
@@ -128,7 +145,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           props.onDropProject(group);
         }}
         data-thread-move-over={dragOver ? "" : undefined}
-        onClick={() => props.onToggle(group)}
+        onClick={() => (staff === undefined ? props.onToggle(group) : staff.onOpen(group))}
         onContextMenu={(event) => {
           event.preventDefault();
           props.onContextMenu(
@@ -137,7 +154,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
-        className="flex h-8 w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70"
+        className="flex h-8 w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover aria-[current=page]:bg-sidebar-row-active focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70"
       >
         <ProjectFavicon
           project={group}
@@ -175,6 +192,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
+        {staff?.lead ? <StaffThreadMeta thread={staff.lead} /> : null}
         {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
         <span
           className={cn(
@@ -197,6 +215,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           )}
         />
       </button>
+      {staff === undefined ? null : (
+        <button
+          type="button"
+          data-sidebar-action-for={rowId}
+          aria-expanded={!collapsed}
+          aria-label={gt`Threads in ${{ project: group.displayName }}`}
+          onClick={() => props.onToggle(group)}
+          className="absolute inset-y-0 right-0 w-6 cursor-pointer rounded-(--control-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        />
+      )}
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
       <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger

@@ -1906,7 +1906,12 @@ export const layer: Layer.Layer<
         !projection.attempts.some(
           (candidate) => candidate.runId === followUp.id && candidate.reason === "steering_restart",
         );
-      const promptMessage = withMessageReferences(providerMessage, session, opensThread);
+      const promptMessage = withMessageReferences(
+        providerMessage,
+        session,
+        // The chief and leads are assigned work by message, so every one is their task.
+        opensThread || projection.thread.staffRole !== undefined,
+      );
       // Keep the item ID in the handoff so the next turn knows the retry delivered it.
       const historyWithPromptReference = (
         items: ReadonlyArray<ProjectionStore.ProviderSwitchHistoryItem>,

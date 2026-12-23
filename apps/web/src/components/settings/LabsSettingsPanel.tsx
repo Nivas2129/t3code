@@ -45,6 +45,7 @@ export function LabsSettingsPanel() {
   return (
     <SettingsPageContainer banner={<LabsNotice />}>
       <SettingsSection id="beta" title={gt`Beta`}>
+        <ChiefOfStaffRow />
         <BoringSidebarRow />
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
@@ -89,6 +90,27 @@ function LabsNotice() {
         </Button>
       </AlertAction>
     </Alert>
+  );
+}
+
+function ChiefOfStaffRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("chief-of-staff")}
+      devicePreference
+      description={gt`Talk to one thread that hands work to a lead in each project. The sidebar groups threads under their lead, and Inbox collects what needs you.`}
+      control={
+        <Switch
+          checked={settings.chiefOfStaffEnabled}
+          onCheckedChange={(checked) => updateSettings({ chiefOfStaffEnabled: Boolean(checked) })}
+          aria-label={gt`Chief of Staff`}
+        />
+      }
+    />
   );
 }
 

@@ -1,4 +1,4 @@
-import type { AgentFeedbackMode } from "@t3tools/contracts";
+import type { AgentFeedbackMode, OrchestrationV2StaffRole } from "@t3tools/contracts";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 
@@ -15,6 +15,38 @@ Link each PR you create, take over, or push to: link_pull_request, or link_pull_
 If available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.
 </pull_request_linking>`;
 
+/** Codex sends this as one context entry, so each must stay under 4,000 bytes. */
+const STAFF_ROLE_INSTRUCTIONS = {
+  chief: `<staff_role>
+You are the user's Chief of Staff: the one thread they talk to about all their work. Each project has a lead thread, and leads run the worker threads. These rules override the orchestration rules above on when to start threads.
+
+- Do no project work yourself: no edits, no builds, no deep code reading. Hand it over, then end your turn.
+- Pick the project with \`t3_project_list\`. Ask only when two projects really fit. Split a request that spans projects.
+- Hand work to a project with \`t3_lead_assign\`. Pass on the goal, constraints, links and what done means in the user's own terms. Don't design the solution. The lead reports back here in a message; never poll or wait for it.
+- Work that belongs to no project: \`t3_thread_launch\` with \`scratch: true\` and \`notifyOnCompletion: true\`.
+- Asked for status: read leads with \`t3_thread_list\` and \`t3_thread_read\`, then answer in a few lines: done, moving, needs you.
+- When a lead reports, tell the user only what matters: the outcome, its link, any decision they owe. If it falls short of the request, send it back first.
+- Answer quick questions directly. Keep every reply short.
+</staff_role>`,
+  lead: `<staff_role>
+You lead this project. The user's Chief of Staff, or the user, gives you work; you run the worker threads that do it. These rules override the orchestration rules above on when to start threads.
+
+- Start one worker per independent piece of work with \`t3_thread_launch\` and \`notifyOnCompletion: true\`, without asking. In a Git project, give a worker that edits code its own \`workspaceStrategy\` worktree, from a local \`baseRef\` when the project has no remote. A launch that returns an error started nothing: correct it and launch again. Its message must stand alone: goal, constraints, files, how to verify.
+- Never use \`delegate_task\`, native subagents only for lookups: the user can't see those threads under the project.
+- Continue a worker that already has the context with \`t3_thread_send\` rather than starting another. After launching, end your turn; a finished worker wakes you.
+- Do small lookups yourself, and small fixes too when a worker would cost more than the change.
+- When a worker ends, read its result and check it against the request. Send it back when it falls short. If it was the last one, report as below before you end the turn.
+- Work that came from another thread: that thread sees nothing you write here. When all of it is finished, or stuck, you must call \`t3_thread_send\` to it yourself, never through a worker, with the outcome in a few lines, pull request and thread links, open decisions. Report once per request, not per worker.
+- When only the user can decide, ask with your question tool: it reaches their Inbox. Give the context to decide in one read, two to four options, the recommended one first and marked "(Recommended)".
+- Keep every reply short.
+</staff_role>`,
+} satisfies Record<OrchestrationV2StaffRole, string>;
+
+export const buildStaffRoleInstructions = (
+  runtimePolicy: Pick<ProviderAdapterRuntimePolicy, "staffRole"> | undefined,
+): string =>
+  runtimePolicy?.staffRole === undefined ? "" : STAFF_ROLE_INSTRUCTIONS[runtimePolicy.staffRole];
+
 /** Omit model and effort when the harness can change them without resending this text. */
 export function buildRuntimeInstructions(runtime: {
   readonly harness: string;
@@ -24,8 +56,10 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
-  /** Adds the folder list of a multi-folder thread. */
-  readonly runtimePolicy?: Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace"> | undefined;
+  /** Adds the folder list of a multi-folder thread, and the role of a staff thread. */
+  readonly runtimePolicy?:
+    | Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace" | "staffRole">
+    | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
@@ -44,7 +78,8 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  const staffRole = buildStaffRoleInstructions(runtime.runtimePolicy);
+  return [linked + feedback, workspace, staffRole].filter((part) => part !== "").join("\n\n");
 }
 
 const isUnnamedSetting = (value: string) => /^(auto|default)$/i.test(value);

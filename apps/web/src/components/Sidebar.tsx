@@ -248,6 +248,7 @@ import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
+import { useOpenStaffThread } from "../hooks/useOpenStaffThread";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -308,7 +309,10 @@ import {
 import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
+  STAFF_TREE_ITEM_CLASS_NAME,
 } from "./sidebar/SidebarProjectFolderHeader";
+import { SidebarStaffRows } from "./sidebar/SidebarStaffRows";
+import { isStaffThread } from "@t3tools/client-runtime/state/staff-inbox";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -1108,7 +1112,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const chiefOfStaffEnabled = useClientSettings((settings) => settings.chiefOfStaffEnabled);
+  const boringSidebarEnabled =
+    useClientSettings((settings) => settings.boringSidebarEnabled) || chiefOfStaffEnabled;
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
@@ -1460,6 +1466,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const leadByProject = new Map(
+    chiefOfStaffEnabled
+      ? threads.flatMap((thread) =>
+          thread.source.staffRole === "lead" && thread.archivedAt === null
+            ? [[`${thread.environmentId}:${thread.projectId}`, thread] as const]
+            : [],
+        )
+      : [],
+  );
+  const leadOf = (group: SidebarProjectSnapshot) => {
+    for (const member of group.memberProjects) {
+      const lead = leadByProject.get(`${member.environmentId}:${member.id}`);
+      if (lead !== undefined) return lead;
+    }
+    return undefined;
+  };
+
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1503,7 +1526,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    // The chief and the leads have rows of their own.
+    threads: chiefOfStaffEnabled
+      ? listedThreads.filter((thread) => !isStaffThread(thread))
+      : listedThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1514,7 +1540,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      scopedProjectGroups.length > 0 ||
+      (group.pinned && !group.archived) ||
+      leadOf(group) !== undefined,
+  });
+
+  const openStaffThread = useOpenStaffThread();
+  const openProjectLead = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    const lead = leadOf(group);
+    void openStaffThread(
+      lead
+        ? { environmentId: lead.environmentId, existing: lead.id }
+        : { environmentId: group.environmentId, projectId: group.id },
+    );
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -3966,6 +4005,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
+          {showThreadList && chiefOfStaffEnabled ? (
+            <SidebarStaffRows threads={threads} routeThreadKey={routeRowThreadKey} />
+          ) : null}
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
@@ -3988,6 +4030,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               >
                 <ul
                   ref={attachTreeRef}
+                  data-staff-tree={chiefOfStaffEnabled ? "" : undefined}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
                   // controls.
                   role="presentation"
@@ -4256,11 +4299,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
+                          const lead = leadOf(folder.group);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
+                              staff={
+                                chiefOfStaffEnabled
+                                  ? {
+                                      lead,
+                                      active:
+                                        lead !== undefined &&
+                                        threadShellKey(lead) === routeRowThreadKey,
+                                      onOpen: openProjectLead,
+                                    }
+                                  : undefined
+                              }
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
@@ -4278,7 +4333,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             items.push(
                               <li
                                 key={`project-folder-more:${folder.group.projectKey}`}
-                                className="list-none"
+                                className={cn("list-none", STAFF_TREE_ITEM_CLASS_NAME)}
                               >
                                 <button
                                   type="button"

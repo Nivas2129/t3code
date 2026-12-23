@@ -581,6 +581,20 @@ export const ProjectEnsureScratchResult = Schema.Struct({
 });
 export type ProjectEnsureScratchResult = typeof ProjectEnsureScratchResult.Type;
 
+/** Without `projectId`, the chief; with it, that project's lead. */
+export const StaffThreadEnsureInput = Schema.Struct({
+  projectId: Schema.optional(ProjectId),
+  /** Used when settings name no default model. */
+  modelSelection: Schema.optional(ModelSelection),
+});
+export type StaffThreadEnsureInput = typeof StaffThreadEnsureInput.Type;
+
+export const StaffThreadEnsureResult = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+});
+export type StaffThreadEnsureResult = typeof StaffThreadEnsureResult.Type;
+
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
 });

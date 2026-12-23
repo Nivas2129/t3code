@@ -464,6 +464,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "mcp-server-update",
   ),
   t3_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  t3_lead_assign: tool(
+    ["Assign work", "Assigning work", "Assigned work", "to a project lead"],
+    "thread-send",
+  ),
   t3_thread_import: tool(
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",

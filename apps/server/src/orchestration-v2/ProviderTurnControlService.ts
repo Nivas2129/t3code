@@ -431,7 +431,11 @@ export const layer: Layer.Layer<
               cause: "The persisted steering message or target run is missing.",
             });
           }
-          const message = withMessageReferences(storedMessage, loaded.session.value, false);
+          const message = withMessageReferences(
+            storedMessage,
+            loaded.session.value,
+            (yield* projections.getThread(input.threadId)).staffRole !== undefined,
+          );
           const appContext = yield* McpAppModelContext.forProvider(
             mcpAppModelContext,
             input.threadId,

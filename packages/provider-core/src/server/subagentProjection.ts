@@ -63,6 +63,7 @@ export function makeSubagentChildThread(input: {
   const {
     delegatedFrom: _delegatedFrom,
     launchedFrom: _launchedFrom,
+    staffRole: _staffRole,
     handoff: _handoff,
     group: _group,
     ...inherited

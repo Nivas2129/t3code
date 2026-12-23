@@ -5048,6 +5048,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : command.launchedFrom === undefined
           ? {}
           : { launchedFrom: command.launchedFrom }),
+      // Staff threads wait on other threads for days; settling one would hide it.
+      ...(command.staffRole === undefined
+        ? {}
+        : { staffRole: command.staffRole, autoSettleDisabledAt: now }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
       lineage: {
         parentThreadId: null,

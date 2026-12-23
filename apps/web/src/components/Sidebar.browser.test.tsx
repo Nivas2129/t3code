@@ -16,7 +16,7 @@ import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import * as shelfHooks from "../state/olderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
-  DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_CLIENT_SETTINGS as SHIPPED_CLIENT_SETTINGS,
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
@@ -62,6 +62,9 @@ import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
+
+// The Chief of Staff tree replaces the flat list these cases cover.
+const DEFAULT_CLIENT_SETTINGS = { ...SHIPPED_CLIENT_SETTINGS, chiefOfStaffEnabled: false };
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -1604,6 +1607,9 @@ describe("sidebar thread group collapse", () => {
     }
     window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
     window.localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
 
     const proj = project("t3code");
     const group = { id: "shared-group", name: "Shared Group" };

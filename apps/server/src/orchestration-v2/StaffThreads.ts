@@ -1,0 +1,139 @@
+import {
+  CommandId,
+  type ModelSelection,
+  type OrchestrationV2StaffRole,
+  type ProjectId,
+  type StaffThreadEnsureInput,
+  type StaffThreadEnsureResult,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as ThreadLaunchService from "./ThreadLaunchService.ts";
+import * as ThreadManagementService from "./ThreadManagementService.ts";
+
+export class StaffThreadError extends Schema.TaggedError<StaffThreadError>()("StaffThreadError", {
+  reason: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    return this.reason;
+  }
+}
+
+export class StaffThreads extends Context.Service<
+  StaffThreads,
+  {
+    /**
+     * The chief, or the lead of `projectId`, created idle when there is none. An archived one is
+     * left alone and replaced, so archiving is how a user starts over.
+     */
+    readonly ensure: (
+      input: StaffThreadEnsureInput,
+    ) => Effect.Effect<StaffThreadEnsureResult, StaffThreadError>;
+  }
+>()("t3/orchestration-v2/StaffThreads") {}
+
+const make = Effect.gen(function* () {
+  const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+  const projects = yield* ProjectService.ProjectService;
+  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const launches = yield* ThreadLaunchService.ThreadLaunchService;
+  const random = yield* SecureRandom.SecureRandom;
+  const locks = yield* KeyedLock.make<ProjectId | "chief">();
+
+  const fail = (reason: string) => (cause: unknown) => new StaffThreadError({ reason, cause });
+
+  const create = Effect.fn("StaffThreads.create")(function* (input: {
+    readonly staffRole: OrchestrationV2StaffRole;
+    readonly projectId: ProjectId;
+    readonly modelSelection: ModelSelection | undefined;
+  }) {
+    const project = yield* projects.getById(input.projectId).pipe(
+      Effect.mapError(fail("Could not read the project.")),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.fail(new StaffThreadError({ reason: "The project was not found." })),
+          onSome: Effect.succeed,
+        }),
+      ),
+    );
+    const { settings } = yield* serverSettings.getSettings.pipe(
+      Effect.map((current) => resolveProjectSettings(current, project.id, project)),
+      Effect.mapError(fail("Could not read the project's settings.")),
+    );
+    const modelSelection =
+      resolveNewThreadModelSelection({
+        defaultSelection: settings.defaultModelSelection,
+        fallbackSelection: settings.fallbackModelSelection,
+        providers: yield* providerRegistry.getProviders,
+        settings,
+        projectId: project.id,
+        now: DateTime.toEpochMillis(yield* DateTime.now),
+      }).selection ?? input.modelSelection;
+    if (modelSelection === undefined) {
+      return yield* new StaffThreadError({ reason: "Choose a default model in Settings first." });
+    }
+    const id = yield* random.uuidV7();
+    const threadId = ThreadId.make(id);
+    yield* launches
+      .launch({
+        commandId: CommandId.make(`server:staff-thread:${id}`),
+        threadId,
+        projectId: project.id,
+        title: input.staffRole === "chief" ? "Chief of Staff" : `${project.title} lead`,
+        titleRenamed: true,
+        modelSelection,
+        runtimeMode: settings.defaultRuntimeMode,
+        interactionMode: "default",
+        workspaceStrategy: { type: "root" },
+        createdBy: "user",
+        creationSource: "server",
+        staffRole: input.staffRole,
+      })
+      .pipe(Effect.mapError(fail("Could not create the thread.")));
+    return { threadId, projectId: project.id };
+  });
+
+  const ensure: StaffThreads["Service"]["ensure"] = Effect.fn("StaffThreads.ensure")(
+    function* (input) {
+      const staffRole = input.projectId === undefined ? "chief" : "lead";
+      return yield* locks.withLock(
+        input.projectId ?? "chief",
+        Effect.gen(function* () {
+          const projectId =
+            input.projectId ??
+            (yield* managedFolders.ensureScratchProject.pipe(
+              Effect.mapError((cause) => new StaffThreadError({ reason: cause.message, cause })),
+            )).projectId;
+          // ponytail: reads every active shell of the project; index the role if projects get huge.
+          const { threads: active } = yield* threads
+            .getShellSnapshot({ projectId })
+            .pipe(Effect.mapError(fail("Could not read the project's threads.")));
+          const existing = active.find((thread) => thread.staffRole === staffRole);
+          if (existing !== undefined) return { threadId: existing.id, projectId };
+          return yield* create({ staffRole, projectId, modelSelection: input.modelSelection });
+        }),
+      );
+    },
+  );
+
+  return StaffThreads.of({ ensure });
+});
+
+export const layer = Layer.effect(StaffThreads, make);

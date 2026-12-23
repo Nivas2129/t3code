@@ -156,6 +156,12 @@ describe("T3 device instructions", () => {
       "PR #123 checks failed.\nPlease fix them.",
     );
     assert.equal(stripT3PromptInstructions(runtimeBlock), "");
+    const leadBlock = buildRuntimeInstructions({
+      harness: "acpRegistry",
+      runtimePolicy: { cwd: null, staffRole: "lead" },
+    });
+    assert.include(leadBlock, "<staff_role>");
+    assert.equal(stripT3PromptInstructions(leadBlock), "");
     const fullRuntimeBlock = buildRuntimeInstructions({
       harness: "acpRegistry",
       agentFeedback: "auto",

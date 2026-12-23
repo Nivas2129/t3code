@@ -563,6 +563,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "chief-of-staff",
+    title: msg("Chief of Staff"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta lead manager inbox delegate orchestrate one thread sidebar")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

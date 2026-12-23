@@ -72,6 +72,8 @@ import {
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
+  CrownIcon,
+  InboxIcon,
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
@@ -551,6 +553,7 @@ function OpenCommandPaletteDialog(props: {
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const chiefOfStaffEnabled = useClientSettings((settings) => settings.chiefOfStaffEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -2028,6 +2031,25 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(themeEditorItem);
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-chief-of-staff",
+    title: chiefOfStaffEnabled ? gt`Turn off Chief of Staff` : gt`Turn on Chief of Staff`,
+    searchTerms: ["toggle chief of staff", "project leads", "inbox", gt`Chief of Staff`],
+    icon: <CrownIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ chiefOfStaffEnabled: !chiefOfStaffEnabled }),
+  });
+  if (chiefOfStaffEnabled) {
+    actionItems.push({
+      kind: "action",
+      value: "action:staff-inbox",
+      title: gt`Open Inbox`,
+      searchTerms: ["inbox", "needs you", "notifications"],
+      icon: <InboxIcon className={ITEM_ICON_CLASS} />,
+      run: () => navigate({ to: "/inbox" }),
+    });
+  }
 
   actionItems.push({
     kind: "action",
