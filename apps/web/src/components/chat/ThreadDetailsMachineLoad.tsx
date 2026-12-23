@@ -9,6 +9,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, plural, part } from "gt-react";
 import { use, useState, useSyncExternalStore } from "react";
 
+import { T3Wordmark } from "../T3Wordmark";
 import { formatBytes } from "../../lib/formatBytes";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -127,7 +128,11 @@ function DiskTooltip({
                   {disk.displayName}
                 </span>
                 {disk.isT3Storage ? (
-                  <span className="shrink-0 text-3xs text-muted-foreground">T3</span>
+                  <T3Wordmark
+                    role="img"
+                    aria-label={gt`Chief of Staff`}
+                    className="size-3 shrink-0 self-center text-muted-foreground"
+                  />
                 ) : null}
               </span>
               <span className="whitespace-nowrap text-end text-foreground/80">

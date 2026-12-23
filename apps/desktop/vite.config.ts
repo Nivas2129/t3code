@@ -6,6 +6,7 @@ import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
+import { productNamePlugin } from "../../scripts/lib/product-name.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 const repoEnv = loadRepoEnv();
@@ -131,7 +132,7 @@ export default defineConfig({
       },
       outputOptions: { codeSplitting: false },
       entry: ["src/main.ts"],
-      plugins: [rawAssets],
+      plugins: [productNamePlugin(), rawAssets],
       clean: true,
       deps: {
         alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
@@ -142,6 +143,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
+      plugins: [productNamePlugin()],
       outDir: "dist-electron",
       dts: false,
       sourcemap: true,
@@ -164,6 +166,7 @@ export default defineConfig({
     {
       // boot.cjs requires the other two at runtime, so all three stay separate files.
       format: "cjs",
+      plugins: [productNamePlugin()],
       outDir: "dist-electron",
       dts: false,
       sourcemap: true,
@@ -176,6 +179,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
+      plugins: [productNamePlugin()],
       outDir: "dist-electron",
       dts: false,
       sourcemap: true,
@@ -194,13 +198,14 @@ export default defineConfig({
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/preview-pick-preload.ts"],
-      plugins: [pageWorldFunction()],
+      plugins: [productNamePlugin(), pageWorldFunction()],
       deps: {
         alwaysBundle: (id) => id === "@t3tools/shared/keybindingMatching",
       },
     },
     {
       format: "cjs",
+      plugins: [productNamePlugin()],
       outDir: "dist-electron",
       dts: false,
       sourcemap: true,
@@ -210,6 +215,7 @@ export default defineConfig({
     {
       // Sandboxed preloads must be self-contained, without shared runtime chunks.
       format: "cjs",
+      plugins: [productNamePlugin()],
       outDir: "dist-electron",
       dts: false,
       sourcemap: true,
