@@ -153,7 +153,7 @@ import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
-import { useClientSettings } from "../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
@@ -311,6 +311,7 @@ import {
   sidebarFolderRowId,
   STAFF_TREE_ITEM_CLASS_NAME,
 } from "./sidebar/SidebarProjectFolderHeader";
+import { assignCrew } from "./overview/crew";
 import { SidebarStaffRows } from "./sidebar/SidebarStaffRows";
 import { isStaffThread } from "@t3tools/client-runtime/state/staff-inbox";
 import {
@@ -1474,6 +1475,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             : [],
         )
       : [],
+  );
+  const crew = assignCrew(
+    useProjects(),
+    usePrimarySettings((settings) => settings.projectCrew),
   );
   const leadOf = (group: SidebarProjectSnapshot) => {
     for (const member of group.memberProjects) {
@@ -4309,6 +4314,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 chiefOfStaffEnabled
                                   ? {
                                       lead,
+                                      crew: crew.get(lead?.projectId ?? folder.group.id),
                                       active:
                                         lead !== undefined &&
                                         threadShellKey(lead) === routeRowThreadKey,

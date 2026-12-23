@@ -96,6 +96,8 @@ export class ScratchProjectNotLoadedError extends Schema.TaggedError<ScratchProj
 }
 
 const FILE_CACHE_IDLE_TTL_MS = 5 * 60_000;
+/** Habits form over weeks, so one read serves the whole session. */
+const PROMPT_HABITS_IDLE_TTL_MS = 60 * 60_000;
 
 // Kept alive so a swept node does not reset the count and fake a refresh. Only directories a
 // diff preview has read are ever created.
@@ -249,6 +251,16 @@ export function createProjectEnvironmentAtoms<R, E>(
       tag: WS_METHODS.threadsEnsureStaff,
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+    }),
+    runReply: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:threads:run-reply",
+      tag: WS_METHODS.threadsRunReply,
+      idleTtlMs: FILE_CACHE_IDLE_TTL_MS,
+    }),
+    promptHabits: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:threads:prompt-habits",
+      tag: WS_METHODS.threadsPromptHabits,
+      idleTtlMs: PROMPT_HABITS_IDLE_TTL_MS,
     }),
     moveThreadWorkspace: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:threads:move-workspace",

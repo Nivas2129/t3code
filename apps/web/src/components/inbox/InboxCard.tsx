@@ -23,7 +23,7 @@ import {
 import { CheckIcon, ClockIcon, CrownIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import * as Option from "effect/Option";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
@@ -31,16 +31,21 @@ import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSnoozePresets, type SnoozePreset } from "~/components/Sidebar.snooze";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Kbd } from "~/components/ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { useClientSettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { useMarkThreadVisited, useThreadActions } from "~/hooks/useThreadActions";
-import { newMessageId } from "~/lib/utils";
-import { startComposerTurn, threadEnvironment, useEnvironmentThread } from "~/state/threads";
+import { threadEnvironment, useEnvironmentThread } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { textDirection } from "~/textDirection";
+
+import { RECOMMENDED } from "./inboxQuestion";
+import { isPlainShortcut } from "./inboxShortcuts";
 
 export const INBOX_REASON = {
   question: { label: msg("Needs you"), variant: "warning" },
@@ -49,9 +54,6 @@ export const INBOX_REASON = {
   failed: { label: msg("Stopped"), variant: "error" },
   done: { label: msg("Finished"), variant: "success" },
 } as const satisfies Record<StaffInboxReason, unknown>;
-
-/** Models mark the choice they would make in its label; the card shows that as a tag. */
-const RECOMMENDED = /\s*\(recommended\)\s*$/i;
 
 export function InboxThreadIcon(props: {
   readonly entry: Pick<StaffInboxEntry, "thread">;
@@ -66,6 +68,8 @@ function Question(props: {
   readonly question: ThreadUserInputQuestion;
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
+  /** The options answer to the number keys. */
+  readonly numbered: boolean;
   readonly onChange: (draft: PendingUserInputDraftAnswer) => void;
 }) {
   const gt = useGT();
@@ -80,7 +84,7 @@ function Question(props: {
       </legend>
       {question.options.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {question.options.map((option) => {
+          {question.options.map((option, index) => {
             const value = option.value ?? option.label;
             const selected = isPendingUserInputOptionSelected(question, draft, value);
             return (
@@ -94,7 +98,11 @@ function Question(props: {
                   props.onChange(togglePendingUserInputOptionSelection(question, draft, value))
                 }
               >
-                {selected ? <CheckIcon /> : null}
+                {selected ? (
+                  <CheckIcon />
+                ) : props.numbered && index < 9 ? (
+                  <Kbd>{index + 1}</Kbd>
+                ) : null}
                 <span className="text-start">{option.label.replace(RECOMMENDED, "")}</span>
                 {RECOMMENDED.test(option.label) ? (
                   <span className="text-xs font-normal opacity-70">
@@ -180,7 +188,7 @@ export function InboxCard(props: {
   const respond = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
-  const startTurn = useOrchestrationCommand(startComposerTurn, { reportFailure: false });
+  const sendMessage = useSendThreadMessage();
   const markVisited = useMarkThreadVisited();
   const { settleThread } = useThreadActions();
   const [drafts, setDrafts] = useState<Record<string, PendingUserInputDraftAnswer>>({});
@@ -222,23 +230,7 @@ export function InboxCard(props: {
         gt`Could not send your answer`,
       );
     } else if (note.trim() !== "") {
-      report(
-        await startTurn({
-          environmentId: thread.environmentId,
-          input: {
-            threadId: thread.id,
-            message: {
-              messageId: newMessageId(),
-              role: "user",
-              text: note.trim(),
-              attachments: [],
-            },
-            runtimeMode: thread.runtimeMode,
-            interactionMode: thread.interactionMode,
-          },
-        }),
-        gt`Could not send your message`,
-      );
+      await sendMessage(threadRef, note.trim());
     } else {
       markVisited(threadRef, new Date().toISOString());
       // The chief and the leads stay; for a worker, done means it can leave the list.
@@ -247,6 +239,40 @@ export function InboxCard(props: {
     }
     setSending(false);
   };
+
+  // Number keys go to the first question without an answer, or the last one to change it.
+  const openQuestion = answerable
+    ? (input.questions.find(
+        (question) => buildPendingUserInputAnswers([question], drafts) === null,
+      ) ?? input.questions.at(-1))
+    : undefined;
+  const onKey = useStableCallback((event: KeyboardEvent) => {
+    if (sending || !isPlainShortcut(event)) return;
+    if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+      if (answerable ? answers === null : !takesNote) return;
+      event.preventDefault();
+      void finish();
+      return;
+    }
+    const option = /^[1-9]$/.test(event.key)
+      ? openQuestion?.options[Number(event.key) - 1]
+      : undefined;
+    if (openQuestion === undefined || option === undefined) return;
+    event.preventDefault();
+    setDrafts((current) => ({
+      ...current,
+      [openQuestion.id]: togglePendingUserInputOptionSelection(
+        openQuestion,
+        current[openQuestion.id],
+        option.value ?? option.label,
+      ),
+    }));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window key listener held while mounted.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onKey]);
 
   let body: ReactNode = null;
   if (detail === null) body = <Spinner className="mx-auto my-6" />;
@@ -264,6 +290,7 @@ export function InboxCard(props: {
         question={question}
         draft={drafts[question.id]}
         disabled={sending}
+        numbered={question === openQuestion}
         onChange={(draft) => setDrafts((current) => ({ ...current, [question.id]: draft }))}
       />
     ));
@@ -291,7 +318,7 @@ export function InboxCard(props: {
   return (
     <article
       aria-label={thread.title}
-      className="relative flex min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg/5"
+      className="relative flex min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg/5 [&_textarea]:resize-none"
     >
       <header className="flex min-w-0 items-center gap-2 border-b border-border px-4 py-3">
         <InboxThreadIcon entry={entry} project={project} />
@@ -336,7 +363,7 @@ export function InboxCard(props: {
             onClick={() => void finish()}
           >
             <CheckIcon />
-            {takesNote && note.trim() !== "" ? <T>Send</T> : <T>Done</T>}
+            {answerable || note.trim() !== "" ? <T>Send</T> : <T>Done</T>}
           </Button>
         ) : null}
       </footer>

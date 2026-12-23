@@ -74,6 +74,7 @@ import {
   FolderGit2Icon,
   CrownIcon,
   InboxIcon,
+  LayoutListIcon,
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
@@ -2041,6 +2042,14 @@ function OpenCommandPaletteDialog(props: {
     run: () => updateClientSettings({ chiefOfStaffEnabled: !chiefOfStaffEnabled }),
   });
   if (chiefOfStaffEnabled) {
+    actionItems.push({
+      kind: "action",
+      value: "action:staff-overview",
+      title: gt`Open Overview`,
+      searchTerms: ["overview", "status", "progress", "plays", "what is running"],
+      icon: <LayoutListIcon className={ITEM_ICON_CLASS} />,
+      run: () => navigate({ to: "/overview" }),
+    });
     actionItems.push({
       kind: "action",
       value: "action:staff-inbox",

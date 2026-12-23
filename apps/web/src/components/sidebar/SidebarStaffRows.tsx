@@ -4,7 +4,7 @@ import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { CrownIcon, InboxIcon } from "lucide-react";
+import { CrownIcon, InboxIcon, LayoutListIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
@@ -12,6 +12,8 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { cn } from "~/lib/utils";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { CHIEF_CREW } from "../overview/crew";
+import { CrewFace } from "../overview/CrewSprite";
 import { useSidebarMobile } from "../ui/sidebar";
 
 const STATUS_DOT = {
@@ -73,7 +75,7 @@ function StaffRow(props: {
         type="button"
         aria-current={props.active ? "page" : undefined}
         onClick={props.onClick}
-        className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-active [&_svg]:size-4 [&_svg]:shrink-0"
+        className="group/crew flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-active [&_svg]:size-4 [&_svg]:shrink-0"
       >
         {props.icon}
         <span className="min-w-0 flex-1 truncate">{props.children}</span>
@@ -83,7 +85,7 @@ function StaffRow(props: {
   );
 }
 
-/** Inbox and the Chief of Staff, above the project leads. */
+/** Overview, Inbox and the Chief of Staff, above the project leads. */
 export function SidebarStaffRows(props: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly routeThreadKey: string | null;
@@ -95,6 +97,7 @@ export function SidebarStaffRows(props: {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const openStaffThread = useOpenStaffThread();
   const onInbox = useLocation({ select: (location) => location.pathname === "/inbox" });
+  const onOverview = useLocation({ select: (location) => location.pathname === "/overview" });
   const chief = props.threads.find(
     (thread) =>
       thread.source.staffRole === "chief" &&
@@ -108,6 +111,17 @@ export function SidebarStaffRows(props: {
   };
   return (
     <ul aria-label={gt`Chief of Staff`} className="mb-1 flex flex-col gap-px">
+      <StaffRow
+        icon={<LayoutListIcon aria-hidden className="text-sidebar-muted-foreground" />}
+        active={onOverview}
+        onClick={() => {
+          leave();
+          void navigate({ to: "/overview" });
+        }}
+        trailing={null}
+      >
+        <T>Overview</T>
+      </StaffRow>
       <StaffRow
         icon={<InboxIcon aria-hidden className="text-sidebar-muted-foreground" />}
         active={onInbox}
@@ -125,7 +139,13 @@ export function SidebarStaffRows(props: {
       </StaffRow>
       {environmentId === null ? null : (
         <StaffRow
-          icon={<CrownIcon aria-hidden className="text-warning" />}
+          icon={
+            CHIEF_CREW === undefined ? (
+              <CrownIcon aria-hidden className="text-warning" />
+            ) : (
+              <CrewFace member={CHIEF_CREW} />
+            )
+          }
           active={
             chief !== undefined &&
             props.routeThreadKey === scopedThreadKey(scopeThreadRef(chief.environmentId, chief.id))

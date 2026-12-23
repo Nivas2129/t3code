@@ -16,30 +16,22 @@ import { projectEnvironment } from "~/state/projects";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
-/** Opens the chief, or a project's lead, creating it the first time. */
-export function useOpenStaffThread() {
+interface StaffTarget {
+  readonly environmentId: EnvironmentId;
+  readonly projectId?: ProjectId | undefined;
+  /** Skips the round trip when the thread is already listed. */
+  readonly existing?: ThreadId | undefined;
+}
+
+/** The chief, or a project's lead, created the first time. Null after a failure it has reported. */
+export function useEnsureStaffThread() {
   const m = useMessages();
-  const navigate = useNavigate();
   const serverConfigs = useServerConfigs();
   const ensure = useOrchestrationCommand(projectEnvironment.ensureStaffThread, {
     reportFailure: false,
   });
-  return async (target: {
-    readonly environmentId: EnvironmentId;
-    readonly projectId?: ProjectId | undefined;
-    /** Skips the round trip when the thread is already listed. */
-    readonly existing?: ThreadId | undefined;
-  }) => {
-    const { environmentId, projectId, existing } = target;
-    const open = (threadId: ThreadId) =>
-      navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(environmentId, threadId)),
-      });
-    if (existing !== undefined) {
-      await open(existing);
-      return;
-    }
+  return async ({ environmentId, projectId, existing }: StaffTarget): Promise<ThreadId | null> => {
+    if (existing !== undefined) return existing;
     const config = serverConfigs.get(environmentId);
     const modelSelection = config
       ? resolveProjectDefaultProviderModelSelection(
@@ -58,20 +50,34 @@ export function useOpenStaffThread() {
     if (result._tag === "Success") {
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(scopeThreadRef(environmentId, result.value.threadId));
-      await open(result.value.threadId);
-      return;
+      return result.value.threadId;
     }
-    if (isAtomCommandInterrupted(result)) return;
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title:
-          projectId === undefined
-            ? m(msg("Could not open the Chief of Staff"))
-            : m(msg("Could not open the project's lead")),
-        description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
-      }),
-    );
+    if (!isAtomCommandInterrupted(result))
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title:
+            projectId === undefined
+              ? m(msg("Could not open the Chief of Staff"))
+              : m(msg("Could not open the project's lead")),
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+        }),
+      );
+    return null;
+  };
+}
+
+/** Opens the chief, or a project's lead, creating it the first time. */
+export function useOpenStaffThread() {
+  const navigate = useNavigate();
+  const ensure = useEnsureStaffThread();
+  return async (target: StaffTarget) => {
+    const threadId = await ensure(target);
+    if (threadId === null) return;
+    await navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(target.environmentId, threadId)),
+    });
   };
 }

@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, type OrchestratorMcpThreadSendResult } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -13,6 +13,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ToolFailures from "../../ToolFailures.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+import { notifyWhenLaunchEnds } from "../project/handlers.ts";
 
 // A linked machine with Thread groups on answers with groups; this machine's setting still decides.
 const groupsHidden = Effect.map(
@@ -25,6 +26,26 @@ const UNMATCHED_WAIT_CODES = {
   finished: "task_not_found_finished",
   never_listed: "task_not_found_never_listed",
 } as const;
+
+/** A lead ends its turn after sending a worker back, so the worker's end has to wake it. */
+const wakeLeadWhenDone = Effect.fn("mcp.wakeLeadWhenDone")(
+  function* (sent: OrchestratorMcpThreadSendResult) {
+    const { caller, threads } = yield* readCaller();
+    // A delegated task already reports to its parent.
+    if (caller?.staffRole !== "lead" || sent.taskId !== undefined) return;
+    const target = yield* threads.getThreadShell(sent.threadId);
+    if (target === null || target.id === caller.id || target.projectId !== caller.projectId) return;
+    yield* notifyWhenLaunchEnds({
+      callerId: caller.id,
+      threadId: target.id,
+      projectId: target.projectId,
+      runId: sent.runId,
+      link: sent.link,
+    });
+    // The message is already sent, so nothing here may fail the call.
+  },
+  Effect.ignoreCause({ log: true }),
+);
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -225,7 +246,9 @@ const handlers = {
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.sendToThread(scope, input);
+          const sent = yield* service.sendToThread(scope, input);
+          yield* wakeLeadWhenDone(sent);
+          return sent;
         }),
     ),
     // There the thread's parent is here, so only this side can make a follow-up a task.

@@ -170,6 +170,8 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as PromptHabits from "./orchestration-v2/PromptHabits.ts";
+import * as RunReply from "./orchestration-v2/RunReply.ts";
 import * as StaffThreads from "./orchestration-v2/StaffThreads.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
@@ -4675,6 +4677,26 @@ const layerWsRpc = (
                     new OrchestrationDispatchCommandError({ message: cause.message, cause }),
                 ),
               ),
+          [WS_METHODS.threadsPromptHabits]: () =>
+            PromptHabits.readPromptHabits(sql).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationDispatchCommandError({
+                    message: "Could not read your past messages.",
+                    cause,
+                  }),
+              ),
+            ),
+          [WS_METHODS.threadsRunReply]: ({ runId }) =>
+            RunReply.readRunReply(sql, runId).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationDispatchCommandError({
+                    message: "Could not read the reply.",
+                    cause,
+                  }),
+              ),
+            ),
           [WS_METHODS.projectsCreateNew]: (input) =>
             managedFolders
               .createNamedProject(input)

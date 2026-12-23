@@ -3107,6 +3107,11 @@
   "c3ebf54d06929c29": [["label"], " desativado"],
   "b1b6544a2908aef6": "Issues",
   "883cb1fd1467ce6f": "Uso",
+  "8859a4f1828722e9": "Review until clean",
+  "6ca8a0fb1f777ccd": "Ship it",
+  "b22d89eee830c76b": "Polish a screen",
+  "8913b21ff359899a": "Run the app",
+  "42c46b1223d87dd3": "What's next?",
   "a4656c0da1840e7b": ["Usar ", ["names"], " requer ", ["providerName"], " ", ["version"], " ou mais recente, mas o cask claude-code do Homebrew só tem ", ["latestVersion"], ". Mude para o cask claude-code@latest: ", ["command"]],
   "20538d70a2b66a9f": [
     [

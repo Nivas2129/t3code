@@ -4,10 +4,12 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, InboxIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
+import { CHIEF_CREW, type CrewPose } from "~/components/overview/crew";
+import { CrewSprite } from "~/components/overview/CrewSprite";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -17,12 +19,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "~/components/ui/empty";
+import { Kbd } from "~/components/ui/kbd";
 import { SidebarInset } from "~/components/ui/sidebar";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { useRunReply } from "~/hooks/useRunReply";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
@@ -30,6 +35,7 @@ import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { INBOX_REASON, InboxCard, InboxThreadIcon } from "./InboxCard";
+import { isPlainShortcut } from "./inboxShortcuts";
 
 const VIEWS = ["focus", "feed", "later"] as const;
 type InboxView = (typeof VIEWS)[number];
@@ -37,12 +43,18 @@ type InboxView = (typeof VIEWS)[number];
 const keyOf = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-function InboxEmpty(props: { readonly title: ReactNode; readonly children: ReactNode }) {
+function InboxEmpty(props: {
+  readonly title: ReactNode;
+  readonly pose?: CrewPose;
+  readonly children: ReactNode;
+}) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <InboxIcon />
+        <EmptyMedia>
+          <span className="group/crew block">
+            <CrewSprite member={CHIEF_CREW} pose={props.pose ?? "idle"} className="size-28" />
+          </span>
         </EmptyMedia>
         <EmptyTitle>{props.title}</EmptyTitle>
         <EmptyDescription>{props.children}</EmptyDescription>
@@ -58,7 +70,7 @@ function InboxRow(props: {
   readonly trailing: ReactNode;
   readonly onOpen: () => void;
 }) {
-  const text = props.thread.source.latestVisibleMessage?.text ?? "";
+  const text = useRunReply(props.thread) ?? "";
   return (
     <li className="flex min-w-0 items-center gap-3 border-b border-border last:border-b-0">
       <button
@@ -88,7 +100,7 @@ function InboxRow(props: {
   );
 }
 
-export function InboxPage() {
+export function InboxPage(props: { readonly startAt?: string | undefined }) {
   const gt = useGT();
   const m = useMessages();
   const now = useNowMinute();
@@ -99,11 +111,21 @@ export function InboxPage() {
   const [view, setView] = useState<InboxView>("focus");
   // The longest wait comes first and new ones join the end, so when an item leaves the next one
   // takes its position.
-  const [position, setPosition] = useState(0);
   const { focus, feed, later } = inbox;
+  const [position, setPosition] = useState(() =>
+    Math.max(
+      0,
+      focus.findIndex((entry) => entry.thread.id === props.startAt),
+    ),
+  );
+  const [direction, setDirection] = useState<"next" | "previous">("next");
   const index = focus.length === 0 ? 0 : position % focus.length;
   const current = focus[index];
-  const step = (by: number) => setPosition((index + by + focus.length) % focus.length);
+  const step = (by: number) => {
+    if (focus.length < 2) return;
+    setDirection(by > 0 ? "next" : "previous");
+    setPosition((index + by + focus.length) % focus.length);
+  };
 
   const projectOf = (thread: EnvironmentThreadShell) => {
     const project = projects.find(
@@ -117,6 +139,19 @@ export function InboxPage() {
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
     });
+  const onKey = useStableCallback((event: KeyboardEvent) => {
+    if (view !== "focus" || !isPlainShortcut(event)) return;
+    if (event.key === "j" || event.key === "ArrowRight") step(1);
+    else if (event.key === "k" || event.key === "ArrowLeft") step(-1);
+    else if (event.key === "o" && current !== undefined) open(current.thread);
+    else return;
+    event.preventDefault();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window key listener held while mounted.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onKey]);
   const labels = {
     focus: gt({ context: "inbox view with one item at a time" })`Focus`,
     feed: gt({ context: "inbox view listing everything" })`Feed`,
@@ -182,20 +217,25 @@ export function InboxPage() {
         <div className="scrollbar-gutter-both flex min-h-0 flex-1 flex-col overflow-y-auto">
           {view === "focus" ? (
             current === undefined ? (
-              <InboxEmpty title={<T>Nothing needs you</T>}>
+              <InboxEmpty pose="done" title={<T>Nothing needs you</T>}>
                 <T>Questions, approvals and stopped threads from every project show up here.</T>
               </InboxEmpty>
             ) : (
               <div className="m-auto w-full max-w-2xl px-5 py-10">
-                <InboxCard
+                <div
                   key={keyOf(current.thread)}
-                  entry={current}
-                  project={projectOf(current.thread)}
-                  now={now}
-                  canSkip={focus.length > 1}
-                  onSkip={() => step(1)}
-                  onOpen={() => open(current.thread)}
-                />
+                  data-direction={direction}
+                  className="inbox-card-in relative z-10"
+                >
+                  <InboxCard
+                    entry={current}
+                    project={projectOf(current.thread)}
+                    now={now}
+                    canSkip={focus.length > 1}
+                    onSkip={() => step(1)}
+                    onOpen={() => open(current.thread)}
+                  />
+                </div>
                 {focus.slice(1, 3).map((entry, depth) => (
                   <div
                     key={keyOf(entry.thread)}
@@ -204,6 +244,27 @@ export function InboxPage() {
                     style={{ marginInline: `${(depth + 1) * 0.75}rem`, opacity: 0.7 - depth * 0.3 }}
                   />
                 ))}
+                <p className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>1</Kbd>
+                    <T>choose</T>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>↵</Kbd>
+                    <T context="verb, send the answer">send</T>
+                  </span>
+                  {focus.length > 1 ? (
+                    <span className="flex items-center gap-1.5">
+                      <Kbd>J</Kbd>
+                      <Kbd>K</Kbd>
+                      <T>next and previous</T>
+                    </span>
+                  ) : null}
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>O</Kbd>
+                    <T>open thread</T>
+                  </span>
+                </p>
               </div>
             )
           ) : null}
@@ -238,7 +299,7 @@ export function InboxPage() {
           ) : null}
           {view === "later" ? (
             later.length === 0 ? (
-              <InboxEmpty title={<T>Nothing for later</T>}>
+              <InboxEmpty pose="asleep" title={<T>Nothing for later</T>}>
                 <T>Threads you snooze wait here until they wake.</T>
               </InboxEmpty>
             ) : (

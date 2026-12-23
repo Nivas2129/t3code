@@ -3135,6 +3135,11 @@
   "c3ebf54d06929c29": [["label"], " aus"],
   "b1b6544a2908aef6": "Issues",
   "883cb1fd1467ce6f": "Nutzung",
+  "8859a4f1828722e9": "Review until clean",
+  "6ca8a0fb1f777ccd": "Ship it",
+  "b22d89eee830c76b": "Polish a screen",
+  "8913b21ff359899a": "Run the app",
+  "42c46b1223d87dd3": "What's next?",
   "a4656c0da1840e7b": [["names"], " erfordert ", ["providerName"], " ", ["version"], " oder neuer, aber der Homebrew-Cask claude-code hat nur ", ["latestVersion"], ". Wechsle zum Cask claude-code@latest: ", ["command"]],
   "20538d70a2b66a9f": [
     [

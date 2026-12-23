@@ -329,6 +329,9 @@ import {
   ProjectEnsureScratchResult,
   StaffThreadEnsureInput,
   StaffThreadEnsureResult,
+  PromptHabitsResult,
+  RunReplyInput,
+  RunReplyResult,
   ProjectListEntriesError,
   ProjectListEntriesInput,
   ProjectListEntriesResult,
@@ -557,6 +560,8 @@ export const WS_METHODS = {
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsEnsureStaff: "threads.ensureStaff",
+  threadsPromptHabits: "threads.promptHabits",
+  threadsRunReply: "threads.runReply",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1889,6 +1894,18 @@ const WsThreadsEnsureStaffRpc = Rpc.make(WS_METHODS.threadsEnsureStaff, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsThreadsPromptHabitsRpc = Rpc.make(WS_METHODS.threadsPromptHabits, {
+  payload: Schema.Struct({}),
+  success: PromptHabitsResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsThreadsRunReplyRpc = Rpc.make(WS_METHODS.threadsRunReply, {
+  payload: RunReplyInput,
+  success: RunReplyResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -2983,6 +3000,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsThreadsEnsureStaffRpc,
+  WsThreadsPromptHabitsRpc,
+  WsThreadsRunReplyRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

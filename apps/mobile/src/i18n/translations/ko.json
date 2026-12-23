@@ -3096,6 +3096,11 @@
   "c3ebf54d06929c29": [["label"], " 꺼짐"],
   "b1b6544a2908aef6": "이슈",
   "883cb1fd1467ce6f": "사용량",
+  "8859a4f1828722e9": "Review until clean",
+  "6ca8a0fb1f777ccd": "Ship it",
+  "b22d89eee830c76b": "Polish a screen",
+  "8913b21ff359899a": "Run the app",
+  "42c46b1223d87dd3": "What's next?",
   "a4656c0da1840e7b": [["names"], "을(를) 사용하려면 ", ["providerName"], " ", ["version"], " 이상이 필요하지만 Homebrew claude-code cask에는 ", ["latestVersion"], "까지만 있습니다. claude-code@latest cask로 전환하세요: ", ["command"]],
   "20538d70a2b66a9f": [
     [

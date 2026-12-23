@@ -1533,7 +1533,23 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
+export const MAX_PLAYS = 50;
+
+/** A request the user saved to send to the Chief of Staff again. `{name}` marks a part to fill in. */
+export const Play = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  prompt: TrimmedNonEmptyString.check(Schema.isMaxLength(8_000)),
+});
+export type Play = typeof Play.Type;
+const Plays = Schema.Array(Play).check(Schema.isMaxLength(MAX_PLAYS));
+
+const ProjectCrew = Schema.Record(ProjectId, TrimmedNonEmptyString);
+
 export const ServerSettings = Schema.Struct({
+  plays: Plays.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** The character the user picked for a project's lead. Others get one from the client. */
+  projectCrew: ProjectCrew.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2330,6 +2346,8 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  plays: Schema.optionalKey(Plays),
+  projectCrew: Schema.optionalKey(ProjectCrew),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

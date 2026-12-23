@@ -12,6 +12,7 @@ import {
   NonNegativeInt,
   PositiveInt,
   ProjectId,
+  RunId,
   ThreadId,
   TrimmedNonEmptyString,
   TrimmedString,
@@ -594,6 +595,26 @@ export const StaffThreadEnsureResult = Schema.Struct({
   projectId: ProjectId,
 });
 export type StaffThreadEnsureResult = typeof StaffThreadEnsureResult.Type;
+
+/** Something the user types again and again, read from their own messages on this server. */
+export const PromptHabit = Schema.Struct({
+  /** The usual wording. Links and numbers that change each time are `{link}` and `{number}`. */
+  text: TrimmedNonEmptyString,
+  count: Schema.Int,
+  threads: Schema.Int,
+  /** `play` stands on its own; `reply` only makes sense after an agent's message. */
+  kind: Schema.Literals(["play", "reply"]),
+});
+export type PromptHabit = typeof PromptHabit.Type;
+
+export const PromptHabitsResult = Schema.Struct({ habits: Schema.Array(PromptHabit) });
+export type PromptHabitsResult = typeof PromptHabitsResult.Type;
+
+/** The end of a run's last message, for lists that show a result without loading its thread. */
+export const RunReplyInput = Schema.Struct({ runId: RunId });
+export type RunReplyInput = typeof RunReplyInput.Type;
+export const RunReplyResult = Schema.Struct({ text: Schema.NullOr(Schema.String) });
+export type RunReplyResult = typeof RunReplyResult.Type;
 
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
