@@ -818,6 +818,93 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   background-repeat: no-repeat;
 }
 
+/* The bar takes the color of whoever stands on it: `--crew`, lit from under their feet. */
+@utility crew-desk {
+  transition:
+    border-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+  &:focus-within {
+    /* Neutral, or a red character would look like an error. */
+    border-color: color-mix(in oklab, var(--foreground) 24%, var(--border));
+    box-shadow: 0 12px 32px -20px --alpha(var(--crew) / 55%);
+  }
+}
+
+@utility crew-desk-light {
+  background:
+    radial-gradient(7rem 1.75rem at 3.5rem 0, --alpha(var(--crew) / 26%), transparent),
+    linear-gradient(90deg, var(--crew), --alpha(var(--crew) / 0%) 85%) 0 0 / 100% 2px no-repeat;
+  opacity: 0.55;
+  transition: opacity 200ms ease-out;
+  :focus-within > & {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: crew-desk-light 520ms var(--ease-drawer);
+  }
+}
+
+@keyframes crew-desk-light {
+  from {
+    opacity: 0;
+    clip-path: inset(0 calc(100% - 3.5rem) 0 3.5rem);
+  }
+}
+
+/* Dark text on every character's color; quiet until there is something to send. */
+@utility crew-send {
+  background-color: --alpha(var(--foreground) / 8%);
+  color: var(--muted-foreground);
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    scale 160ms ease-out;
+  &:enabled {
+    background-color: var(--crew);
+    color: oklch(0.18 0.01 280);
+    &:hover {
+      background-color: color-mix(in oklab, var(--crew) 88%, var(--foreground));
+    }
+    &:active {
+      scale: 0.9;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      animation: crew-send-ready 280ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+  }
+}
+
+@keyframes crew-send-ready {
+  from {
+    scale: 0.78;
+  }
+}
+
+/* A bubble comes out of the mouth beside it. */
+@utility crew-speak {
+  @media (prefers-reduced-motion: no-preference) {
+    transform-origin: 0 100%;
+    animation: crew-speak 240ms var(--ease-drawer);
+  }
+}
+
+@keyframes crew-speak {
+  from {
+    opacity: 0;
+    transform: translate(-10px, 6px) scale(0.94);
+  }
+}
+
+/* Choices laid out one after the other. */
+@utility crew-deal {
+  @media (prefers-reduced-motion: no-preference) {
+    & > * {
+      animation: step-in 200ms ease-out backwards;
+      animation-delay: calc(min(sibling-index() - 1, 6) * 35ms);
+    }
+  }
+}
+
 @utility crew-pose-working {
   @media (prefers-reduced-motion: no-preference) {
     animation: crew-work 1.3s infinite;

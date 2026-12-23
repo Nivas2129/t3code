@@ -12,6 +12,8 @@ export function CrewPicker(props: {
   readonly pose: CrewPose;
   readonly projectTitle: string;
   readonly hopId: string;
+  /** The character is at the bar; its place stays free. */
+  readonly away: boolean;
   readonly spriteClassName: string;
   readonly onPick: (id: string) => void;
 }) {
@@ -30,8 +32,8 @@ export function CrewPicker(props: {
         <CrewSprite
           member={props.member}
           pose={props.pose}
-          hopId={props.hopId}
-          className={props.spriteClassName}
+          {...(props.away ? {} : { hopId: props.hopId })}
+          className={cn(props.spriteClassName, props.away && "invisible")}
         />
       </PopoverTrigger>
       <PopoverPopup side="right" align="start">

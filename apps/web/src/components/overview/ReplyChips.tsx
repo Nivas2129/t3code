@@ -3,6 +3,7 @@ import { Undo2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { cn } from "~/lib/utils";
 
 const UNDO_WINDOW_MS = 2_500;
 
@@ -18,6 +19,8 @@ export interface ReplyChip {
 export function ReplyChips(props: {
   readonly replies: ReadonlyArray<ReplyChip>;
   readonly threadTitle: string;
+  /** One line: beside other text in a row, or on its own in the bar. */
+  readonly compact?: "row" | "bar";
   readonly onSend: (text: string) => void;
 }) {
   const gt = useGT();
@@ -56,7 +59,7 @@ export function ReplyChips(props: {
     <div
       role="group"
       aria-label={gt`Reply to ${{ thread: props.threadTitle }}`}
-      className="flex flex-wrap items-center gap-1.5"
+      className={cn("flex items-center gap-1.5", props.compact ? "*:shrink-0" : "flex-wrap")}
     >
       {props.replies.map(({ text, label, hint, recommended }) => {
         return armed === text ? (
@@ -80,7 +83,10 @@ export function ReplyChips(props: {
             title={hint ?? text}
             onClick={() => arm(text)}
           >
-            <span className="max-w-44 truncate sm:max-w-72" dir="auto">
+            <span
+              className={cn("max-w-44 truncate", props.compact !== "row" && "sm:max-w-80")}
+              dir="auto"
+            >
               {label ?? text.charAt(0).toUpperCase() + text.slice(1)}
             </span>
           </Button>

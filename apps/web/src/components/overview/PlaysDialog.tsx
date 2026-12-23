@@ -1,4 +1,4 @@
-import { newPlay } from "@t3tools/client-runtime/plays";
+import { BUILT_IN_PLAYS, newPlay, nextPlaySlot } from "@t3tools/client-runtime/plays";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -11,7 +11,6 @@ import {
   type PromptHabit,
   type ScheduledTaskUpsertSchedule,
 } from "@t3tools/contracts";
-import { nextPlaySlot } from "@t3tools/client-runtime/plays";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
@@ -166,12 +165,38 @@ function PlayEditor(props: {
   );
 }
 
+function PlayButton(props: {
+  readonly title: string;
+  readonly prompt: string;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="group/play me-2 min-w-0 flex-1 cursor-pointer rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <span
+        className="block truncate text-sm font-medium underline-offset-4 group-hover/play:underline"
+        dir="auto"
+      >
+        {props.title}
+      </span>
+      <span className="block truncate text-xs text-muted-foreground" dir="auto">
+        {props.prompt}
+      </span>
+    </button>
+  );
+}
+
 export function PlaysDialog(props: {
   readonly environmentId: EnvironmentId;
   readonly plays: ReadonlyArray<Play>;
   /** What the user types often and has not saved. */
   readonly ideas: ReadonlyArray<PromptHabit>;
   readonly onChange: (plays: ReadonlyArray<Play>) => void;
+  /** Puts the play in the bar. */
+  readonly onUse: (prompt: string) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
@@ -199,7 +224,7 @@ export function PlaysDialog(props: {
         <DialogHeader>
           <DialogTitle>{editing === null ? <T>Plays</T> : <T>Edit play</T>}</DialogTitle>
           <DialogDescription>
-            <T>Requests you send often, ready to send again.</T>
+            <T>Requests you send often. Pick one to put it in the bar.</T>
           </DialogDescription>
         </DialogHeader>
         {editing !== null ? (
@@ -272,17 +297,11 @@ export function PlaysDialog(props: {
                           key={play.id}
                           className="flex items-center gap-1 border-b border-border py-2 last:border-b-0"
                         >
-                          <span className="me-2 min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium" dir="auto">
-                              {play.title}
-                            </span>
-                            <span
-                              className="block truncate text-xs text-muted-foreground"
-                              dir="auto"
-                            >
-                              {play.prompt}
-                            </span>
-                          </span>
+                          <PlayButton
+                            title={play.title}
+                            prompt={play.prompt}
+                            onClick={() => props.onUse(play.prompt)}
+                          />
                           {/* Nobody is there to fill a part in when it runs on its own. */}
                           {nextPlaySlot(play.prompt) === null ? (
                             <Menu>
@@ -343,6 +362,25 @@ export function PlaysDialog(props: {
                       ))}
                     </ul>
                   )}
+                </section>
+                <section>
+                  <h3 className="mb-1 text-sm font-medium">
+                    <T>Built in</T>
+                  </h3>
+                  <ul className="flex flex-col">
+                    {BUILT_IN_PLAYS.map((play) => (
+                      <li
+                        key={play.id}
+                        className="flex border-b border-border py-2 last:border-b-0"
+                      >
+                        <PlayButton
+                          title={m(play.title)}
+                          prompt={play.prompt}
+                          onClick={() => props.onUse(play.prompt)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
                 </section>
               </div>
             </DialogPanel>

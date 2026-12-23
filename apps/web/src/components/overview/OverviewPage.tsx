@@ -1,10 +1,12 @@
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type CrewStation, resolveCrewFloor } from "@t3tools/client-runtime/state/crew-floor";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { CheckCheckIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -22,6 +24,7 @@ import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { usePrimarySettings, useUpdatePrimarySettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
@@ -29,6 +32,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentQueryData } from "~/state/query";
 
+import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { ChiefBar } from "./ChiefBar";
 import { assignCrew, CHIEF_CREW, type CrewMember } from "./crew";
 import { CrewSprite } from "./CrewSprite";
@@ -39,6 +43,8 @@ const REPLY_LIMIT = 3;
 const BENCH_LIMIT = 18;
 /** Sent as typed, so agents read the same words in every language. */
 const DEFAULT_REPLIES = ["Commit and push", "Open a pull request", "What is left?"] as const;
+
+const stationId = ({ project }: CrewStation) => `${project.environmentId}:${project.id}`;
 
 function Section(props: {
   readonly title: ReactNode;
@@ -60,6 +66,7 @@ function Section(props: {
 function Bench(props: {
   readonly stations: ReadonlyArray<CrewStation>;
   readonly crew: ReadonlyMap<string, CrewMember>;
+  readonly awayId: string | null;
   readonly onOpen: (station: CrewStation) => void;
 }) {
   const gt = useGT();
@@ -73,8 +80,9 @@ function Bench(props: {
         {shown.map((station) => {
           const { project, lastActiveAt } = station;
           const member = props.crew.get(project.id);
+          const id = stationId(station);
           return (
-            <li key={`${project.environmentId}:${project.id}`} className="min-w-0">
+            <li key={id} className="min-w-0">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -86,21 +94,27 @@ function Bench(props: {
                   }
                 >
                   <span className="flex w-full justify-center border-b border-border transition-colors duration-200 group-hover/crew:border-foreground/40">
-                    <span className="group-hover/crew:hidden group-focus-visible/crew:hidden">
-                      <CrewSprite
-                        member={member}
-                        pose="asleep"
-                        hopId={`${project.environmentId}:${project.id}`}
-                        className="size-16 opacity-80"
-                      />
-                    </span>
-                    <span className="hidden group-hover/crew:block group-focus-visible/crew:block">
-                      <CrewSprite
-                        member={member}
-                        pose="idle"
-                        className="crew-pose-replay size-16"
-                      />
-                    </span>
+                    {id === props.awayId ? (
+                      <span className="size-16" />
+                    ) : (
+                      <>
+                        <span className="group-hover/crew:hidden group-focus-visible/crew:hidden">
+                          <CrewSprite
+                            member={member}
+                            pose="asleep"
+                            hopId={id}
+                            className="size-16 opacity-80"
+                          />
+                        </span>
+                        <span className="hidden group-hover/crew:block group-focus-visible/crew:block">
+                          <CrewSprite
+                            member={member}
+                            pose="idle"
+                            className="crew-pose-replay size-16"
+                          />
+                        </span>
+                      </>
+                    )}
                   </span>
                   <span className="mt-1.5 max-w-full truncate px-1 text-xs text-muted-foreground group-hover/crew:text-foreground">
                     {project.title}
@@ -148,8 +162,15 @@ export function OverviewPage() {
         ? null
         : projectEnvironment.promptHabits({ environmentId: primaryEnvironmentId, input: {} }),
     )?.habits ?? [];
-  const floor = useRef<HTMLDivElement>(null);
-  useCrewHop(floor);
+  const page = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useCrewHop(page, scroller);
+  const [called, setCalled] = useState<{
+    readonly stationId: string;
+    /** Unset for a project with nothing to report, whose lead takes a new job. */
+    readonly threadId: ThreadId | undefined;
+  } | null>(null);
 
   const { stations, counts } = resolveCrewFloor(projects, threads, { now });
   const crew = assignCrew(projects, picks);
@@ -178,12 +199,57 @@ export function OverviewPage() {
       projectId: project.id,
       existing: lead?.id,
     });
+  const calledStation =
+    called === null
+      ? undefined
+      : Object.values(stations)
+          .flat()
+          .find((station) => stationId(station) === called.stationId);
+  const speaker =
+    called === null || calledStation === undefined
+      ? null
+      : {
+          hopId: called.stationId,
+          project: calledStation.project,
+          member: crew.get(calledStation.project.id),
+          thread:
+            called.threadId === undefined
+              ? calledStation.lead
+              : threads.find((thread) => thread.id === called.threadId),
+        };
+  /** Hearing someone out counts as having seen their result. */
+  const heard = () => {
+    if (speaker?.thread?.latestRun?.completedAt != null)
+      markVisited(
+        scopeThreadRef(speaker.thread.environmentId, speaker.thread.id),
+        new Date().toISOString(),
+      );
+  };
+  const call = (station: CrewStation, thread?: EnvironmentThreadShell) => {
+    const id = stationId(station);
+    if (called?.stationId !== id || called.threadId !== thread?.id) heard();
+    setCalled({ stationId: id, threadId: thread?.id });
+    // On a phone the keyboard would cover what the character has to say.
+    if (!matchMedia("(pointer: coarse)").matches) fieldRef.current?.focus();
+  };
+  const onKey = useStableCallback((event: KeyboardEvent) => {
+    // The key lands in the field that takes the focus here.
+    if (event.key.length === 1 && event.key !== " " && isPlainShortcut(event))
+      fieldRef.current?.focus();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window key listener held while mounted.
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onKey]);
   const rows = (list: ReadonlyArray<CrewStation>) => (
     <ul className="flex flex-col">
       {list.map((station) => (
         <StationRow
-          key={`${station.project.environmentId}:${station.project.id}`}
+          key={stationId(station)}
           station={station}
+          away={stationId(station) === called?.stationId}
+          onCall={(thread) => call(station, thread)}
           member={crew.get(station.project.id)}
           replies={replies}
           onPick={(id) => updateSettings({ projectCrew: { ...picks, [station.project.id]: id } })}
@@ -208,7 +274,7 @@ export function OverviewPage() {
       {...workspaceAreaProps("overview", 1)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div ref={page} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron}>
           <WorkspaceBreadcrumb ariaLabel={gt`Overview breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
@@ -218,7 +284,10 @@ export function OverviewPage() {
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
-        <div className="scrollbar-gutter-both flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div
+          ref={scroller}
+          className="scrollbar-gutter-both flex min-h-0 flex-1 flex-col overflow-y-auto"
+        >
           {empty ? (
             <Empty>
               <EmptyHeader>
@@ -234,9 +303,14 @@ export function OverviewPage() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <div ref={floor} className="relative mx-auto w-full max-w-4xl px-5 pt-8 pb-40">
+            <div className="mx-auto w-full max-w-4xl px-5 pt-8 pb-40">
               <div className="mb-10">
-                <p className="text-2xl font-semibold tracking-tight text-balance">{headline}</p>
+                <p
+                  key={headline}
+                  className="text-2xl font-semibold tracking-tight text-balance motion-safe:animate-step-in"
+                >
+                  {headline}
+                </p>
                 {working + done > 0 ? (
                   <p className="mt-1 text-sm tabular-nums text-muted-foreground">
                     {working === 0 ? (
@@ -300,7 +374,12 @@ export function OverviewPage() {
               {stations.asleep.length > 0 ? (
                 <Section title={<T>Resting</T>}>
                   <div className="mt-3">
-                    <Bench stations={stations.asleep} crew={crew} onOpen={openLead} />
+                    <Bench
+                      stations={stations.asleep}
+                      crew={crew}
+                      awayId={called?.stationId ?? null}
+                      onOpen={call}
+                    />
                   </div>
                 </Section>
               ) : null}
@@ -313,6 +392,23 @@ export function OverviewPage() {
             chief={chief}
             plays={plays}
             ideas={ideas}
+            replies={replies}
+            speaker={speaker}
+            people={Object.values(stations)
+              .flat()
+              .map((station) => ({
+                id: stationId(station),
+                title: station.project.title,
+                member: crew.get(station.project.id),
+                // Someone with news brings it; anyone else takes a new job.
+                onCall: () => call(station, station.lines[0]?.thread),
+              }))}
+            fieldRef={fieldRef}
+            onDismiss={(hopId) => {
+              if (hopId !== called?.stationId) return;
+              heard();
+              setCalled(null);
+            }}
             onPlaysChange={(next) => updateSettings({ plays: next })}
           />
         )}

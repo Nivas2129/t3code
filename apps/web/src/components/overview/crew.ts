@@ -19,28 +19,30 @@ export const POSE_COLUMN = {
   asleep: 4,
 } satisfies Record<CrewPose, number>;
 
+/** `color` lights the bar for them; all of them carry dark text. */
 const CAST = [
-  { id: "lelouch", name: "Lelouch" },
-  { id: "luffy", name: "Luffy" },
-  { id: "zoro", name: "Zoro" },
-  { id: "nami", name: "Nami" },
-  { id: "eren", name: "Eren" },
-  { id: "levi", name: "Levi" },
-  { id: "l", name: "L" },
-  { id: "naruto", name: "Naruto" },
-  { id: "goku", name: "Goku" },
+  { id: "lelouch", name: "Lelouch", color: "oklch(0.68 0.17 300)" },
+  { id: "luffy", name: "Luffy", color: "oklch(0.67 0.2 27)" },
+  { id: "zoro", name: "Zoro", color: "oklch(0.73 0.16 150)" },
+  { id: "nami", name: "Nami", color: "oklch(0.79 0.15 75)" },
+  { id: "eren", name: "Eren", color: "oklch(0.7 0.09 175)" },
+  { id: "levi", name: "Levi", color: "oklch(0.72 0.07 235)" },
+  { id: "l", name: "L", color: "oklch(0.74 0.02 260)" },
+  { id: "naruto", name: "Naruto", color: "oklch(0.75 0.17 55)" },
+  { id: "goku", name: "Goku", color: "oklch(0.7 0.16 255)" },
 ] as const;
 
 export interface CrewMember {
   readonly id: string;
   readonly name: string;
   readonly sheet: string;
+  readonly color: string;
 }
 
 /** The characters whose sheets are in `assets/crew`; adding or removing a file changes the cast. */
-const CREW: ReadonlyArray<CrewMember> = CAST.flatMap(({ id, name }) => {
+const CREW: ReadonlyArray<CrewMember> = CAST.flatMap(({ id, name, color }) => {
   const sheet = sheetOf(id);
-  return sheet === undefined ? [] : [{ id, name, sheet }];
+  return sheet === undefined ? [] : [{ id, name, sheet, color }];
 });
 
 /** The first of the cast plans for everyone, so it plays the chief. */

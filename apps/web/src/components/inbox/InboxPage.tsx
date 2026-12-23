@@ -26,7 +26,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/Works
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { useRunReply } from "~/hooks/useRunReply";
+import { plainReply, useRunReply } from "~/hooks/useRunReply";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
@@ -70,7 +70,7 @@ function InboxRow(props: {
   readonly trailing: ReactNode;
   readonly onOpen: () => void;
 }) {
-  const text = useRunReply(props.thread) ?? "";
+  const text = plainReply(useRunReply(props.thread) ?? "");
   return (
     <li className="flex min-w-0 items-center gap-3 border-b border-border last:border-b-0">
       <button
