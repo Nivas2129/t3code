@@ -44,6 +44,7 @@ import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
 } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import * as ChiefCards from "../orchestration-v2/ChiefCards.ts";
 import * as PendingSettleScripts from "../orchestration-v2/PendingSettleScripts.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
@@ -176,6 +177,7 @@ const layerNobodyLinked = Layer.succeed(
     send: nobody,
     decide: nobody,
     remove: nobody,
+    fence: () => Effect.succeed(null),
   }),
 );
 
@@ -227,6 +229,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   HostResources.layer,
   ProjectStore.layer,
   ProjectionStoreV2.layer,
+  ChiefCards.layerStore,
   PendingSettleScripts.layer,
   ThreadSearch.layer,
   PreviewManager.layer,
@@ -392,6 +395,8 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                 const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
                 return (
                   enabledWhen !== McpInvocationContext.hiddenFromThreads &&
+                  // Two threads at most have these; every other one pays for the rest.
+                  enabledWhen !== McpInvocationContext.hiddenFromAllButChiefs &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly
                 );
               })

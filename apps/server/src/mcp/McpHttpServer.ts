@@ -398,6 +398,17 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           ),
   });
+  const isChief = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: Duration.minutes(1),
+    lookup: (threadId: ThreadId): Effect.Effect<boolean | undefined> =>
+      Option.isNone(projections)
+        ? Effect.undefined
+        : projections.value.getThreadShell(threadId).pipe(
+            Effect.map((thread) => (thread === null ? undefined : thread.staffRole === "chief")),
+            Effect.orElseSucceed(() => undefined),
+          ),
+  });
   interface InFlightForgeLookup {
     readonly result: Deferred.Deferred<boolean | undefined>;
     readonly waitUntilNanos: bigint;
@@ -484,6 +495,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
       limited.thread === undefined ? undefined : yield* lookupForge(limited.thread.threadId);
+    const chief =
+      limited.thread === undefined ? undefined : yield* Cache.get(isChief, limited.thread.threadId);
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -497,6 +510,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
+      ...(chief === undefined ? {} : { chief }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

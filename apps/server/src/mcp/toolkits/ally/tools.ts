@@ -29,6 +29,6 @@ const AllySendTool = Tool.make("t3_ally_send", {
   .annotate(Tool.Title, "Write to an ally")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButChiefs);
 
 export const AllyToolkit = Toolkit.make(AllySendTool);

@@ -104,3 +104,27 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
     ).runtimeModeCeiling,
   ).toBe("auto");
 });
+
+it.effect("offers a chief's tools to chiefs, and to a thread nobody could look up", () =>
+  Effect.gen(function* () {
+    const listed = (chief: boolean | undefined) =>
+      Effect.sync(McpInvocationContext.hiddenFromAllButChiefs).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, {
+          environmentId: EnvironmentId.make("environment-1"),
+          requestNamespace: "provider-session-1",
+          thread: {
+            threadId: ThreadId.make("thread-1"),
+            providerSessionId: "provider-session-1",
+            providerInstanceId: ProviderInstanceId.make("codex"),
+          },
+          client: undefined,
+          capabilities: new Set<never>(),
+          issuedAt: 1,
+          ...(chief === undefined ? {} : { chief }),
+        }),
+      );
+    expect(yield* listed(true)).toBe(true);
+    expect(yield* listed(false)).toBe(false);
+    expect(yield* listed(undefined)).toBe(true);
+  }),
+);
