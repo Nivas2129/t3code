@@ -54,7 +54,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 
-import { openAddPerson, peopleIn, type Person, usePeople, waitingFrom } from "../people/usePeople";
+import { openAddPerson, peopleIn, type Person, usePeople, needsUser } from "../people/usePeople";
 import { crewById, type CrewMember } from "./crew";
 import { CrewFace } from "./CrewSprite";
 
@@ -427,7 +427,7 @@ function Rail() {
             jumpLabel={jumpLabel(seats.length + busy.length + index)}
             member={crewById(person.character)}
             name={person.name}
-            state={waitingFrom(person).length > 0 ? "needs" : "asleep"}
+            state={needsUser(person).length > 0 ? "needs" : "asleep"}
             active={place === person.id}
             onOpen={() => openPerson(person)}
           />

@@ -4,7 +4,7 @@ import type { Chief } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { staffOverview } from "./StaffOverview.ts";
+import { readmeAbout, staffOverview } from "./StaffOverview.ts";
 
 const at = (hour: number) =>
   DateTime.makeUnsafe(`2026-04-10T${String(hour).padStart(2, "0")}:00:00.000Z`);
@@ -25,8 +25,17 @@ const thread = (id: string, over: Record<string, unknown> = {}) =>
     ...over,
   }) as unknown as OrchestrationV2ThreadShell;
 
+it("takes what a project is about from its README, past badges and markup", () => {
+  expect(
+    readmeAbout("# Shop\n\n[![ci](a.svg)](b)\n<img>\n\n**Shop** sells [hats](x).\nMore."),
+  ).toBe("Shop: Shop sells hats.");
+  expect(readmeAbout("# Only a title\n")).toBe("Only a title");
+  expect(readmeAbout("\n<div>\n")).toBeUndefined();
+});
+
 it("lists every project and its lead, and work by urgency without subagents or old threads", () => {
   const overview = staffOverview({
+    about: new Map([["p" as never, "Sells hats."]]),
     projects: [
       { id: "p", title: "Shop", workspaceRoot: "/shop" },
       { id: "q", title: "Quiet", workspaceRoot: "/quiet" },
@@ -46,7 +55,7 @@ it("lists every project and its lead, and work by urgency without subagents or o
     linkOf: ({ id }) => `link:${id}`,
   });
   expect(overview.projects).toEqual([
-    { projectId: "p", title: "Shop", folder: "/shop", leadThreadId: "lead" },
+    { projectId: "p", title: "Shop", folder: "/shop", about: "Sells hats.", leadThreadId: "lead" },
     { projectId: "q", title: "Quiet", folder: "/quiet" },
   ]);
   expect(overview.threads.map(({ threadId, state }) => [threadId, state])).toEqual([

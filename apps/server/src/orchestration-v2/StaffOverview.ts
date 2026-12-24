@@ -17,6 +17,8 @@ export const StaffOverview = Schema.Struct({
       projectId: ProjectId,
       title: Schema.String,
       folder: Schema.String,
+      /** The first words of its README. */
+      about: Schema.optional(Schema.String),
       repository: Schema.optional(Schema.String),
       leadThreadId: Schema.optional(ThreadId),
     }),
@@ -42,6 +44,20 @@ export const StaffOverview = Schema.Struct({
   ),
 });
 export type StaffOverview = typeof StaffOverview.Type;
+
+const ABOUT_LENGTH = 140;
+/** What a README calls the project and says it is: its heading and its first line of prose. */
+export function readmeAbout(readme: string): string | undefined {
+  const lines = readme.split("\n").map((line) => line.trim());
+  const prose = lines.find((line) => /^[*_"“]*[\p{L}\p{N}]/u.test(line));
+  const heading = lines.find((line) => line.startsWith("# "))?.slice(2);
+  const about = [heading, prose]
+    .filter((line) => line !== undefined)
+    .join(": ")
+    .replaceAll(/\]\([^)]*\)|[[*_`]/g, "")
+    .trim();
+  return about ? about.slice(0, ABOUT_LENGTH) : undefined;
+}
 
 const stateOf = (thread: OrchestrationV2ThreadShell) => {
   if (thread.pendingRuntimeRequest !== null) return "needs_you";
@@ -70,6 +86,7 @@ const RANK: Readonly<Record<string, number>> = { needs_you: 0, working: 1 };
  */
 export function staffOverview(input: {
   readonly projects: ReadonlyArray<Project>;
+  readonly about?: ReadonlyMap<ProjectId, string>;
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly sinceMs: number;
   /** Every chief and the one that asks, when there are several. */
@@ -112,6 +129,7 @@ export function staffOverview(input: {
       projectId: project.id,
       title: project.title,
       folder: project.workspaceRoot,
+      ...(input.about?.has(project.id) ? { about: input.about.get(project.id)! } : {}),
       ...(project.repositoryIdentity == null
         ? {}
         : { repository: repositoryGroupingKeyOf(project.repositoryIdentity) }),

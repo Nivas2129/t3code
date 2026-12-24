@@ -39,6 +39,8 @@ export interface McpProviderSessionTools {
   readonly disabledSkills: ReadonlyArray<string>;
   /** Servers of the agent's own config the session skips, sorted; absent means none. */
   readonly disabledAgentMcpServers?: ReadonlyArray<string>;
+  /** A chief or lead: it hands work out, so its agent gets no shell, files or web of its own. */
+  readonly staff?: boolean;
   /**
    * Changes whenever `servers` or `disabledSkills` do, without exposing a
    * secret. Adapters compare it to decide when a live process is stale.

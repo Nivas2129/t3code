@@ -41,9 +41,23 @@ export const AllyMessage = Schema.Struct({
   replyTo: Schema.NullOr(Schema.String),
   /**
    * Out: `sending` until the relay has it, then `sent`, `delivered` once their app has it.
-   * In: `waiting` for the user, then `handed` to the chief or `read`.
+   * `held` instead, when the chief wrote something the user should see first.
+   * In: `checking` whether the chief may take it, else `waiting` for the user, then `handed` to the
+   * chief or `read`.
    */
-  state: Schema.Literals(["sending", "sent", "delivered", "failed", "waiting", "handed", "read"]),
+  state: Schema.Literals([
+    "held",
+    "sending",
+    "sent",
+    "delivered",
+    "failed",
+    "checking",
+    "waiting",
+    "handed",
+    "read",
+  ]),
+  /** Why it is `held`, or was left `waiting` for the user. */
+  note: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
 });
 export type AllyMessage = typeof AllyMessage.Type;
@@ -102,14 +116,18 @@ export const AllySendInput = Schema.Struct({
   replyTo: Schema.optional(Schema.String),
 });
 export type AllySendInput = typeof AllySendInput.Type;
-export const AllySendResult = Schema.Struct({ messageId: Schema.String });
+export const AllySendResult = Schema.Struct({
+  messageId: Schema.String,
+  /** Set when it waits for the user's word instead, and why. */
+  held: Schema.optionalKey(Schema.String),
+});
 export type AllySendResult = typeof AllySendResult.Type;
 
-/** What the user does with a message that waits for them. */
+/** What the user does with a message that waits for them, or with one of their chief's that is held. */
 export const AllyDecideInput = Schema.Struct({
   allyId: AllyId,
   messageId: Schema.String,
-  decision: Schema.Literals(["hand-to-chief", "read"]),
+  decision: Schema.Literals(["hand-to-chief", "read", "send", "discard"]),
 });
 export type AllyDecideInput = typeof AllyDecideInput.Type;
 

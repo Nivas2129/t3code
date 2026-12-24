@@ -1602,6 +1602,8 @@ export const ServerSettings = Schema.Struct({
   projectAfterWork: ProjectAfterWork.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Empty while there is one Chief of Staff, which then has every project. */
   chiefs: Chiefs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** The chief may take up what a linked person writes when that looks safe. Off: the user is always asked. */
+  chiefTakesMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2399,6 +2401,7 @@ export const ServerSettingsPatch = Schema.Struct({
   projectCrew: Schema.optionalKey(ProjectCrew),
   projectAfterWork: Schema.optionalKey(ProjectAfterWork),
   chiefs: Schema.optionalKey(Chiefs),
+  chiefTakesMessages: Schema.optionalKey(Schema.Boolean),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

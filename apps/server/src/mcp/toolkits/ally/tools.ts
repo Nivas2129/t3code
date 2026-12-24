@@ -11,7 +11,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const AllySendTool = Tool.make("t3_ally_send", {
   description:
-    "Chief of Staff only. Write to another person the user has linked with; their Chief of Staff gets it once they allow it. `ally`: name or id. The answer arrives here as a message.",
+    "Chief of Staff only. Write to another person the user has linked with; their Chief of Staff gets it once they allow it. `ally`: name or id. What seems private is held for the user to allow. The answer arrives here as a message.",
   parameters: Schema.Struct({
     ally: Schema.String,
     message: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(ALLY_MESSAGE_MAX_CHARS)),

@@ -20,7 +20,9 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { SidebarInset } from "~/components/ui/sidebar";
+import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
@@ -28,11 +30,13 @@ import { useChiefCrew, useChiefThreads } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnsureStaffThread } from "~/hooks/useOpenStaffThread";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
+import { usePrimarySettings, useUpdatePrimarySettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
+import { HeldActions } from "./HeldActions";
 import { PersonWords } from "./PersonWords";
 import {
   openAddPerson,
@@ -69,7 +73,12 @@ export function PersonPage(props: { readonly allyId: string }) {
               </span>
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
-          {person ? <RemovePerson person={person} /> : null}
+          {person ? (
+            <div className="ms-auto flex items-center gap-2">
+              <ChiefTakesMessages />
+              <RemovePerson person={person} />
+            </div>
+          ) : null}
         </WorkspacePageHeader>
         {person ? (
           <Conversation key={props.allyId} person={person} />
@@ -88,6 +97,33 @@ export function PersonPage(props: { readonly allyId: string }) {
   );
 }
 
+/** One switch for everyone, where its effect shows. */
+function ChiefTakesMessages() {
+  const takes = usePrimarySettings((settings) => settings.chiefTakesMessages);
+  const update = useUpdatePrimarySettings();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground" />
+        }
+      >
+        <Switch
+          checked={takes}
+          onCheckedChange={(checked) => update({ chiefTakesMessages: checked })}
+        />
+        <T>Chief answers what is safe</T>
+      </TooltipTrigger>
+      <TooltipPopup side="bottom" className="max-w-72">
+        <T>
+          For everyone you are linked with. Your Chief of Staff may look things up and answer. It
+          changes nothing, and leaves the rest to you. Off: you are always asked first.
+        </T>
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 function RemovePerson({ person }: { readonly person: Person }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -98,7 +134,6 @@ function RemovePerson({ person }: { readonly person: Person }) {
       <Button
         size="icon-sm"
         variant="ghost-muted"
-        className="ms-auto"
         aria-label={gt`Remove ${{ name: person.name }}`}
         title={gt`Remove ${{ name: person.name }}`}
         onClick={() => setOpen(true)}
@@ -149,6 +184,14 @@ function Standing(props: { readonly message: AllyMessage; readonly last: boolean
           <T>Too long to send</T>
         </span>
       );
+    case "checking":
+      return <T>Your Chief of Staff is reading it</T>;
+    case "waiting":
+      return props.message.note === null ? null : (
+        <T>
+          Left to you: <Var>{props.message.note}</Var>
+        </T>
+      );
     case "handed":
       return <T>With your Chief of Staff</T>;
     case "sending":
@@ -167,7 +210,9 @@ function Messages({ person }: { readonly person: Person }) {
   useNowMinute();
   const theirs = crewById(person.character);
   const mine = crewById(usePeople().self?.character);
-  const lastOut = person.messages.findLast(({ direction }) => direction === "out");
+  const lastOut = person.messages.findLast(
+    ({ direction, state }) => direction === "out" && state !== "held",
+  );
   return (
     <ol className="flex flex-col">
       {person.messages.map((message, index) => {
@@ -219,13 +264,18 @@ function Messages({ person }: { readonly person: Person }) {
                 mineSide
                   ? "rounded-tr-md bg-message text-message-foreground"
                   : "rounded-tl-md border border-border bg-card text-card-foreground",
+                message.state === "held" &&
+                  "border border-dashed border-muted-foreground/60 bg-transparent text-foreground",
               )}
             >
               <PersonWords
                 text={message.text}
-                {...(mineSide ? { className: "text-message-foreground" } : {})}
+                {...(mineSide && message.state !== "held"
+                  ? { className: "text-message-foreground" }
+                  : {})}
               />
             </div>
+            {message.state === "held" ? <HeldActions person={person} message={message} /> : null}
             <span
               role={message === lastOut ? "status" : undefined}
               className="px-1 text-xs text-muted-foreground empty:hidden"

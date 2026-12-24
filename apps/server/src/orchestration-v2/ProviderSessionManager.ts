@@ -102,6 +102,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 
+const STAFF_TOOLS: McpProviderSessionTools = { ...EMPTY_MCP_PROVIDER_SESSION_TOOLS, staff: true };
+
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 // A runtime that cannot restore its session comes back as a summary of the thread, so it stays longer.
 const NO_RESUME_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -649,6 +651,9 @@ export const layerWithOptions = (
             const settings = yield* serverSettings.value.getSettings;
             settingsRead = settings;
             const thread = yield* projectionStore.getThread(threadId);
+            // Whatever any of these could do is a worker's job, and a server can be a shell too.
+            if (thread.staffRole !== undefined)
+              return { mcpProject: undefined, browser: false, device: false, tools: STAFF_TOOLS };
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),
               tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
@@ -861,6 +866,7 @@ export const layerWithOptions = (
               Effect.orElseSucceed(() => undefined),
             );
             if (!mcpGatewayEnabled || settings === undefined) return session;
+            if (thread.staffRole !== undefined) return session;
             const configured = resolveAgentTools(settings, thread.projectId, thread.toolOverrides);
             // Compare before shell expansion and OAuth routing so unchanged turns do neither.
             if (configured.fingerprint === fingerprint) return session;

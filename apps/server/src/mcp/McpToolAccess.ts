@@ -23,6 +23,8 @@ import {
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as Allies from "../ally/Allies.ts";
+import { fencedCall, fenceRefusal } from "../ally/allyGuard.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import {
@@ -527,6 +529,36 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         return forwarded === undefined ? result : yield* forwarded(params, target, result);
       });
   }
+  // Optional for the same reason.
+  const allies = yield* Effect.serviceOption(Allies.Allies);
+  if (Option.isSome(allies))
+    for (const [name, handle] of Object.entries(handlers)) {
+      const inner = handle as (
+        params: unknown,
+      ) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>;
+      handlers[name] = Effect.fnUntraced(function* (params: unknown) {
+        const { thread } = yield* McpInvocationContext.McpInvocationContext;
+        const fence =
+          thread === undefined
+            ? null
+            : yield* allies.value
+                .fence(thread.threadId)
+                .pipe(
+                  Effect.mapError(
+                    ({ message }) =>
+                      new OrchestratorMcpFailure({ code: "orchestration_error", message }),
+                  ),
+                );
+        if (fence === null) return yield* inner(params);
+        const allowed = fencedCall(name, params, fence);
+        if (allowed === null)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: fenceRefusal(fence),
+          });
+        return yield* inner(allowed);
+      });
+    }
   // The MCP result of a declared failure is its message, so its code is noted here for analytics.
   for (const [name, handle] of Object.entries(handlers)) {
     handlers[name] = (params: unknown) =>

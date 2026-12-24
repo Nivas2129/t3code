@@ -1810,6 +1810,14 @@ export const CODEX_THREAD_CONFIG = {
   "features.concurrent_reasoning_summaries": true,
 } as const;
 
+/** The chief and the leads hand work to threads the user can see, so they get no way to do it. */
+const CODEX_STAFF_CONFIG = {
+  "features.shell_tool": false,
+  "features.unified_exec": false,
+  "features.multi_agent": false,
+  "features.multi_agent_v2": false,
+} as const;
+
 // Codex compacts beside the turn and swaps the result in at a step boundary, keeping what came
 // after its cut. It decides when to start and drops a result the thread has moved past. The
 // feature is under development, so Codex would warn about it on every thread.
@@ -1976,6 +1984,7 @@ function codexThreadRuntimeParams(input: {
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
     config: {
       ...CODEX_THREAD_CONFIG,
+      ...(tools.staff === true ? CODEX_STAFF_CONFIG : {}),
       ...(!input.backgroundCompaction
         ? {}
         : input.lateBackgroundCompaction && input.mcpServerNames?.defaultCompactLimit === true
@@ -2017,7 +2026,10 @@ function codexThreadRuntimeParams(input: {
       // A partial entry for a server Codex has no definition of fails the thread, so only the
       // names its config defines are switched off.
       ...Object.fromEntries(
-        (tools.disabledAgentMcpServers ?? [])
+        (tools.staff === true
+          ? (input.mcpServerNames?.all ?? [])
+          : (tools.disabledAgentMcpServers ?? [])
+        )
           .filter(
             (name) =>
               (input.mcpServerNames?.all ?? []).includes(name) &&

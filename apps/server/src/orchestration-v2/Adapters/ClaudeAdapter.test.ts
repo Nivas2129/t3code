@@ -712,7 +712,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
-  it("keeps edit and subagent tools from a lead, and leaves other threads alone", () => {
+  it("gives a lead no shell, files, web or servers of its own, and leaves other threads alone", () => {
     const optionsFor = (staffRole?: "lead") =>
       ClaudeAdapter.makeClaudeQueryOptions({
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
@@ -721,7 +721,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         cwd: "/workspace",
         ...(staffRole === undefined ? {} : { staffRole }),
       });
-    assert.includeMembers([...(optionsFor("lead").disallowedTools ?? [])], ["Edit", "Agent"]);
+    assert.deepEqual(optionsFor("lead").tools, ["AskUserQuestion", "ExitPlanMode", "ToolSearch"]);
+    assert.isTrue(optionsFor("lead").strictMcpConfig);
+    assert.deepEqual(optionsFor().tools, { type: "preset", preset: "claude_code" });
+    assert.isUndefined(optionsFor().strictMcpConfig);
     // Every request of a staff thread rereads its context, so it compacts early.
     const window = (options: ReturnType<typeof optionsFor>) =>
       typeof options.settings === "object" ? options.settings.autoCompactWindow : undefined;

@@ -39,7 +39,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { PeopleList } from "../people/PeopleList";
-import { openAddPerson } from "../people/usePeople";
+import { needsUser, openAddPerson, peopleIn, usePeople } from "../people/usePeople";
 import { Bench, stationId } from "./Bench";
 import { ChiefBar, chiefPose } from "./ChiefBar";
 import { isSameProject, pickCrew } from "./crew";
@@ -177,8 +177,12 @@ export function OverviewPage() {
       ))}
     </ul>
   );
+  const people = peopleIn(usePeople());
   const { working, done } = counts;
-  const needs = counts.needs + (chiefPose(chief, false) === "needs" ? 1 : 0);
+  const needs =
+    counts.needs +
+    (chiefPose(chief, false) === "needs" ? 1 : 0) +
+    people.reduce((count, person) => count + needsUser(person).length, 0);
   const chiefWorking = chief !== undefined && resolveThreadListRowStatus(chief) === "working";
   const headline =
     needs > 0

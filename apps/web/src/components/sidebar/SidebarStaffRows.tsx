@@ -16,7 +16,7 @@ import { useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { crewById } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
-import { openAddPerson, peopleIn, usePeople, waitingFrom } from "../people/usePeople";
+import { openAddPerson, peopleIn, usePeople, needsUser } from "../people/usePeople";
 import { useSidebarMobile } from "../ui/sidebar";
 
 const STATUS_DOT = {
@@ -196,7 +196,7 @@ export function SidebarStaffRows(props: {
         </StaffRow>
         {people.map((person) => {
           const member = crewById(person.character);
-          const unread = waitingFrom(person).length;
+          const unread = needsUser(person).length;
           return (
             <StaffRow
               key={person.id}

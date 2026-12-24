@@ -93,6 +93,9 @@ function AddPerson() {
   const close = () => useAddPerson.setState({ open: false });
   const act = async (work: Promise<{ readonly allyId: AllyId } | null>) => {
     setBusy(true);
+    // A browser asks only while it handles a click. The desktop app needs no permission.
+    if (typeof Notification !== "undefined" && Notification.permission === "default")
+      void Notification.requestPermission().catch(() => undefined);
     const made = await work;
     setBusy(false);
     if (made === null) return;
@@ -185,8 +188,8 @@ function AddPerson() {
         </DialogTitle>
         <DialogDescription>
           <T>
-            Your Chief of Staff and theirs can write to each other. Nothing else is shared, and
-            nothing they send starts work until you say so.
+            Your Chief of Staff and theirs can write to each other. Nothing else is shared. Yours
+            answers what is safe, changes nothing by itself, and leaves the rest to you.
           </T>
         </DialogDescription>
       </DialogHeader>

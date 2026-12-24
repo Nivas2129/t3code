@@ -40,6 +40,14 @@ export const peopleIn = (list: AllyListResult): ReadonlyArray<Person> =>
 export const waitingFrom = (ally: Ally): ReadonlyArray<AllyMessage> =>
   ally.messages.filter((message) => message.state === "waiting");
 
+/** What the user's chief wrote to them that goes only on the user's word, oldest first. */
+export const heldFor = (ally: Ally): ReadonlyArray<AllyMessage> =>
+  ally.messages.filter((message) => message.state === "held");
+
+/** Everything between the two that waits for the user. */
+export const needsUser = (ally: Ally): ReadonlyArray<AllyMessage> =>
+  ally.messages.filter(({ state }) => state === "waiting" || state === "held");
+
 /** Each gives null after a failure it has reported. */
 export function usePersonActions() {
   const gt = useGT();

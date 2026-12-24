@@ -33,7 +33,7 @@ import { useProject } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 
 import { PersonCard } from "../people/PersonCard";
-import { peopleIn, usePeople, waitingFrom } from "../people/usePeople";
+import { peopleIn, usePeople, needsUser } from "../people/usePeople";
 import { CrewFace } from "./CrewSprite";
 import { ReplyChips } from "./ReplyChips";
 import { useOpenQuestion } from "./useOpenQuestion";
@@ -447,7 +447,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           // A row keeps its place and its element, whichever thread speaks for it.
           .sort((left, right) => left.since.localeCompare(right.since));
   const first = open[0];
-  const writer = people.find((person) => waitingFrom(person).some(({ id }) => !setAside.has(id)));
+  const writer = people.find((person) => needsUser(person).some(({ id }) => !setAside.has(id)));
   return (
     <div data-staff-desk className="flex flex-col gap-2 not-empty:pb-2">
       {rows.length > 0 ? (
@@ -517,7 +517,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           person={writer}
           onSetAside={() =>
             useSetAside.setState(({ keys }) => ({
-              keys: new Set([...keys, ...waitingFrom(writer).map(({ id }) => id)]),
+              keys: new Set([...keys, ...needsUser(writer).map(({ id }) => id)]),
             }))
           }
         />

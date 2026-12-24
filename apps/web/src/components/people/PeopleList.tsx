@@ -8,14 +8,14 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { plainReply } from "~/hooks/useRunReply";
 import { textDirection } from "~/textDirection";
 
-import { peopleIn, usePeople, waitingFrom } from "./usePeople";
+import { peopleIn, usePeople, needsUser } from "./usePeople";
 
 /** Everyone the user is linked with and the last thing said, whoever has news first. */
 export function PeopleList() {
   const m = useMessages();
   useNowMinute();
   const people = peopleIn(usePeople()).toSorted(
-    (left, right) => waitingFrom(right).length - waitingFrom(left).length,
+    (left, right) => needsUser(right).length - needsUser(left).length,
   );
   if (people.length === 0)
     return (
@@ -29,8 +29,8 @@ export function PeopleList() {
   return (
     <ul className="flex flex-col">
       {people.map((person) => {
-        const waiting = waitingFrom(person).length;
-        const last = person.messages.at(-1);
+        const waiting = needsUser(person).length;
+        const last = person.messages.findLast(({ state }) => state !== "held");
         return (
           <li key={person.id} className="border-b border-border last:border-b-0">
             <Link

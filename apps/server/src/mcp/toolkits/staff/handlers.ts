@@ -2,8 +2,9 @@ import { chiefOfProject } from "@t3tools/contracts/settings";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
-import { staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
+import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -63,8 +64,23 @@ const handlers = {
         { concurrency: 2 },
       );
       const now = yield* Clock.currentTimeMillis;
+      const files = yield* FileSystem.FileSystem;
+      // The chief cannot open files, and people name a project by what it is, not by its folder.
+      const abouts = yield* Effect.forEach(
+        page.projects,
+        (project) =>
+          files.readFileString(`${project.workspaceRoot}/README.md`).pipe(
+            Effect.map((readme) => {
+              const about = readmeAbout(readme);
+              return about === undefined ? [] : [[project.id, about] as const];
+            }),
+            Effect.orElseSucceed(() => []),
+          ),
+        { concurrency: 8 },
+      );
       return staffOverview({
         projects: page.projects,
+        about: new Map(abouts.flat()),
         threads: snapshot.threads,
         sinceMs: now - (input.hours ?? 24) * 60 * 60 * 1_000,
         callerId: caller?.id,

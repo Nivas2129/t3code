@@ -5,12 +5,10 @@ import { useEffect, useState } from "react";
 import { crewById } from "~/components/overview/crew";
 import { CrewFace } from "~/components/overview/CrewSprite";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
-import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { hasDesktopNotifications } from "~/threadNotifications";
 
 import { AddPersonDialog } from "./AddPersonDialog";
-import { peopleIn, type Person, usePeople, waitingFrom } from "./usePeople";
+import { peopleIn, type Person, usePeople } from "./usePeople";
 
 /** The parts of People that are there on every page: the dialog, and word of new messages. */
 export function People() {
@@ -24,72 +22,74 @@ export function People() {
   );
 }
 
+/**
+ * What passed between the user, their chief and someone else that the user should hear of. Not
+ * under the settings for threads, which are off by default: a person expects to be noticed.
+ */
 function News(props: { readonly people: ReadonlyArray<Person> }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const mode = useClientSettings((settings) => settings.notificationMode);
-  const inApp = useClientSettings((settings) => settings.inAppNotificationsEnabled);
   const here = useParams({ strict: false }) as { readonly allyId?: string };
-  const newest = props.people
-    .flatMap((person) => waitingFrom(person).map((message) => ({ person, message })))
-    .toSorted((left, right) => left.message.createdAt.localeCompare(right.message.createdAt))
-    .at(-1);
-  const id = newest?.message.id;
-  const [seen] = useState(() => new Set(id === undefined ? [] : [id]));
-  const tell = useStableCallback((messageId: string | undefined) => {
-    if (newest === undefined || messageId === undefined || seen.has(messageId)) return;
-    seen.add(messageId);
-    const { person, message } = newest;
-    const away = document.visibilityState !== "visible" || !document.hasFocus();
-    const title = gt`${{ name: person.name }} wrote to you`;
-    const open = () => void navigate({ to: "/people/$allyId", params: { allyId: person.id } });
-    if (!away && here.allyId === person.id) return;
-    if (!away) {
-      if (!inApp) return;
-      const member = crewById(person.character);
-      const toastId = toastManager.add(
-        stackedThreadToast({
-          type: "info",
-          title,
-          description: message.text.slice(0, 160),
-          data: {
-            leadingIcon: member ? <CrewFace member={member} lit className="m-0 size-5" /> : null,
-          },
-          actionProps: {
-            children: gt`Open`,
-            onClick: () => {
-              toastManager.close(toastId);
-              open();
+  const news = props.people.flatMap((person) =>
+    person.messages
+      .filter(({ state }) => state === "waiting" || state === "handed" || state === "held")
+      .map((message) => ({ person, message })),
+  );
+  const [seen] = useState(() => new Set(news.map(({ message }) => message.id)));
+  const tell = useStableCallback((_ids: string) => {
+    for (const { person, message } of news) {
+      if (seen.has(message.id)) continue;
+      seen.add(message.id);
+      const away = document.visibilityState !== "visible" || !document.hasFocus();
+      if (!away && here.allyId === person.id) continue;
+      const title =
+        message.state === "held"
+          ? gt`Your Chief wants to write to ${{ name: person.name }}. Allow it?`
+          : message.state === "handed"
+            ? gt`${{ name: person.name }} wrote, and your Chief has it`
+            : gt`${{ name: person.name }} wrote to you`;
+      // What was held may be private, and a notification stays on the screen of a locked computer.
+      const body = message.state === "held" ? (message.note ?? "") : message.text.slice(0, 160);
+      const open = () => void navigate({ to: "/people/$allyId", params: { allyId: person.id } });
+      if (!away) {
+        const member = crewById(person.character);
+        const toastId = toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title,
+            description: body,
+            data: {
+              leadingIcon: member ? <CrewFace member={member} lit className="m-0 size-5" /> : null,
             },
-          },
-        }),
-      );
-      return;
-    }
-    if (
-      !hasDesktopNotifications(mode) ||
-      typeof Notification === "undefined" ||
-      Notification.permission !== "granted"
-    )
-      return;
-    try {
-      const notification = new Notification(title, {
-        body: message.text.slice(0, 160),
-        tag: `person-${message.id}`,
-      });
-      notification.addEventListener("click", () => {
-        notification.close();
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        open();
-      });
-    } catch {
-      // Some browsers expose Notification but reject desktop presentation.
+            actionProps: {
+              children: gt`Open`,
+              onClick: () => {
+                toastManager.close(toastId);
+                open();
+              },
+            },
+          }),
+        );
+        continue;
+      }
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") continue;
+      try {
+        const notification = new Notification(title, { body, tag: `person-${message.id}` });
+        notification.addEventListener("click", () => {
+          notification.close();
+          window.focus();
+          void window.desktopBridge?.revealWindow().catch(() => undefined);
+          open();
+        });
+      } catch {
+        // Some browsers expose Notification but reject desktop presentation.
+      }
     }
   });
+  const ids = news.map(({ message }) => message.id).join();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a message that arrived is announced outside React, once.
   useEffect(() => {
-    tell(id);
-  }, [id, tell]);
+    tell(ids);
+  }, [ids, tell]);
   return null;
 }

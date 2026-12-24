@@ -8,8 +8,9 @@ import { CrewFace } from "~/components/overview/CrewSprite";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
+import { HeldActions } from "./HeldActions";
 import { PersonWords } from "./PersonWords";
-import { type Person, usePersonActions, waitingFrom } from "./usePeople";
+import { heldFor, type Person, usePersonActions, waitingFrom } from "./usePeople";
 import { WaitingActions } from "./WaitingActions";
 
 /** What a person wrote, above the composer, to be dealt with from any conversation. */
@@ -21,6 +22,38 @@ export function PersonCard(props: { readonly person: Person; readonly onSetAside
   const [sending, setSending] = useState(false);
   const member = crewById(person.character);
   const waiting = waitingFrom(person);
+  const [held] = heldFor(person);
+  if (waiting.length === 0 && held !== undefined)
+    return (
+      <section
+        aria-label={gt`Your Chief of Staff wants to write to ${{ name: person.name }}`}
+        className="rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-lg/5 motion-safe:animate-step-in"
+      >
+        <header className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          {member ? <CrewFace member={member} lit className="m-0 size-7" /> : null}
+          <span className="min-w-0 truncate">
+            <T>
+              Your Chief of Staff wants to write to <Var>{person.name}</Var>
+            </T>
+          </span>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            className="ms-auto"
+            aria-label={gt`Not now`}
+            title={gt`Not now`}
+            onClick={props.onSetAside}
+          >
+            <XIcon />
+          </Button>
+        </header>
+        <div className="mt-2 mb-3 max-h-64 max-w-[72ch] overflow-y-auto">
+          <PersonWords text={held.text} />
+        </div>
+        <HeldActions key={held.id} person={person} message={held} />
+      </section>
+    );
+  const note = waiting.findLast((message) => message.note !== null)?.note;
   const byChief = waiting.every(({ author }) => author === "chief");
   const reply = async () => {
     const text = (words ?? "").trim();
@@ -73,6 +106,13 @@ export function PersonCard(props: { readonly person: Person; readonly onSetAside
           <PersonWords key={message.id} text={message.text} />
         ))}
       </div>
+      {note ? (
+        <p className="mt-2 max-w-[60ch] text-xs text-pretty text-muted-foreground">
+          <T>
+            Left to you: <Var>{note}</Var>
+          </T>
+        </p>
+      ) : null}
       <div className="mt-3">
         {words === null ? (
           <WaitingActions person={person} onReply={() => setWords("")} />

@@ -2897,22 +2897,12 @@ const subagentInstructions =
       },
     });
 
-/** The chief and the leads hand work to threads the user can see, so they cannot edit or spawn. */
-const CLAUDE_STAFF_DISALLOWED_TOOLS = [
-  "Edit",
-  "Write",
-  "NotebookEdit",
-  "Agent",
-  "Workflow",
-  // Workers load the skills. These schemas and the skill list were 25k of a staff thread's 41k
-  // starting tokens, and every request reads them again.
-  "Skill",
-  "ScheduleWakeup",
-  "ListAgents",
-  "SendMessage",
-  "ReportFindings",
-  "Artifact",
-];
+/**
+ * The chief and the leads hand work to threads the user can see. A shell is enough to do any of
+ * it themselves, whatever their instructions say, so they get none, nor files or the web: only
+ * these, and T3 Code's own tools.
+ */
+const CLAUDE_STAFF_TOOLS = ["AskUserQuestion", "ExitPlanMode", "ToolSearch"];
 /** Staff talk; they don't read code. Every request rereads the context, so theirs compacts early. */
 const CLAUDE_STAFF_AUTO_COMPACT_WINDOW = 150_000;
 
@@ -2994,7 +2984,8 @@ export function makeClaudeQueryOptions(input: {
   const threadIdentity: ClaudeAgentSdkThreadIdentity = input.resume
     ? { resume: input.nativeThreadId }
     : { sessionId: input.nativeThreadId };
-  const selectedTools = input.tools ?? CLAUDE_CODE_PRESET_TOOLS;
+  const selectedTools =
+    input.staffRole === undefined ? (input.tools ?? CLAUDE_CODE_PRESET_TOOLS) : CLAUDE_STAFF_TOOLS;
   const selectionSettings =
     Object.keys(compiledSelection.settings).length === 0
       ? undefined
@@ -3088,7 +3079,10 @@ export function makeClaudeQueryOptions(input: {
       : {
           disallowedTools: [
             ...(input.disallowedTools ?? []),
-            ...(input.staffRole === undefined ? [] : CLAUDE_STAFF_DISALLOWED_TOOLS),
+            // The user cannot see a delegated task under its project.
+            ...(input.staffRole === undefined
+              ? []
+              : [`mcp__${CLAUDE_T3_MCP_SERVER}__delegate_task`]),
           ],
         }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
@@ -3119,6 +3113,8 @@ export function makeClaudeQueryOptions(input: {
       : {}),
     ...(environment === undefined ? {} : { env: environment }),
     ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
+    // An MCP server of the user's own Claude setup can be a shell too.
+    ...(input.staffRole === undefined ? {} : { strictMcpConfig: true }),
     systemPrompt: {
       type: "preset" as const,
       preset: "claude_code" as const,

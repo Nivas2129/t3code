@@ -6,6 +6,7 @@ import {
   OrchestratorMcpPrompt,
   OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts/orchestratorMcp";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
@@ -57,6 +58,7 @@ const OverviewTool = Tool.make("t3_overview", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     ProjectService.ProjectService,
+    FileSystem.FileSystem,
     ServerSettings.ServerSettingsService,
   ],
 })

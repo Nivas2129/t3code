@@ -36,7 +36,7 @@ const handlers = {
             ? "The user is not linked with anyone yet. They can invite someone from the crew rail."
             : `${matches.length > 1 ? "Several people have that name. Use an id" : "Nobody by that name is linked"}: ${linked.map(({ id, name }) => `${name} (${id})`).join(", ")}.`,
         );
-      const { messageId } = yield* allies
+      const { messageId, held } = yield* allies
         .send({
           allyId: ally.id,
           author: "chief",
@@ -47,7 +47,10 @@ const handlers = {
       return {
         allyId: ally.id,
         messageId,
-        next: "On its way. End your turn: an answer arrives here as a message, maybe much later.",
+        next:
+          held === undefined
+            ? "On its way. End your turn: an answer arrives here as a message, maybe much later."
+            : `Not sent: the user has to allow it first. ${held} They see it on ${ally.name}'s page with a button to send it. Tell them so in one line and end your turn. Do not reword it to get it through.`,
       };
     }),
   ),
