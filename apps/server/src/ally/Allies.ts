@@ -1047,7 +1047,10 @@ const make = Effect.gen(function* () {
           (cause) =>
             new AllyError({
               reason: "chief_unavailable",
-              message: "Your Chief of Staff could not take this. Try again.",
+              message:
+                cause._tag === "StaffThreadError"
+                  ? cause.reason
+                  : "Your Chief of Staff could not take this. Try again.",
               cause,
             }),
         ),
