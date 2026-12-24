@@ -138,6 +138,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.alliesSend]: "allies",
   [WS_METHODS.alliesDecide]: "allies",
   [WS_METHODS.alliesRemove]: "allies",
+  [WS_METHODS.chiefCardsSubscribe]: "chief-cards",
+  [WS_METHODS.chiefCardsClear]: "chief-cards",
   [WS_METHODS.homeWidgetsSubscribe]: "homeWidgets",
   [WS_METHODS.homeWidgetsDelete]: "homeWidgets",
   [WS_METHODS.homeWidgetsApplyEdits]: "homeWidgets",

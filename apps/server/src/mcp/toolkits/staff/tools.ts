@@ -1,4 +1,5 @@
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { CHIEF_CARD_REPLY_LIMIT, ChiefCardTask } from "@t3tools/contracts/chiefCard";
 import {
   clampedPositiveInt,
   OrchestratorMcpClientRequestId,
@@ -12,6 +13,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
+import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { StaffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -67,4 +69,42 @@ const OverviewTool = Tool.make("t3_overview", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool);
+const CardTool = Tool.make("t3_card", {
+  description:
+    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_user`: only they can move it on. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card.",
+  parameters: Schema.Struct({
+    task: ChiefCardTask.annotate({ description: "Short name of the task, kept for its life." }),
+    state: Schema.Literals(["needs_user", "news", "settled"]),
+    title: TrimmedNonEmptyString.check(Schema.isMaxLength(140)).annotate({
+      description: "What they must do, or what happened, in under 60 characters. No Markdown.",
+    }),
+    line: Schema.Trim.check(Schema.isMaxLength(400)).annotate({
+      description: "What they need to know for it, in under 160 characters. No Markdown.",
+    }),
+    projectId: Schema.optional(ProjectId),
+    replies: Schema.optional(
+      Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(60))).check(
+        Schema.isMaxLength(CHIEF_CARD_REPLY_LIMIT),
+      ),
+    ).annotate({ description: "Answers they would likely give, sent to you as typed." }),
+  }),
+  success: Schema.Struct({
+    /** Every card the user still has from this chief. */
+    open: Schema.Array(
+      Schema.Struct({ task: Schema.String, title: Schema.String, needsUser: Schema.Boolean }),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ChiefCards.ChiefCards,
+  ],
+})
+  .annotate(Tool.Title, "Put a task in front of the user")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool, CardTool);

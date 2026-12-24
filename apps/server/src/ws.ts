@@ -180,6 +180,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Allies from "./ally/Allies.ts";
+import * as ChiefCards from "./orchestration-v2/ChiefCards.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -3497,6 +3498,7 @@ const layerWsRpc = (
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const allies = yield* Allies.Allies;
+        const chiefCards = yield* ChiefCards.ChiefCards;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -4097,6 +4099,8 @@ const layerWsRpc = (
           [WS_METHODS.alliesSend]: (input) => allies.send({ ...input, author: "person" }),
           [WS_METHODS.alliesDecide]: (input) => allies.decide(input).pipe(Effect.as({})),
           [WS_METHODS.alliesRemove]: (input) => allies.remove(input.allyId).pipe(Effect.as({})),
+          [WS_METHODS.chiefCardsSubscribe]: (_input) => chiefCards.subscribe(),
+          [WS_METHODS.chiefCardsClear]: (input) => chiefCards.clear(input).pipe(Effect.as({})),
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
@@ -5366,6 +5370,7 @@ export const layer = Layer.unwrap(
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const allies = yield* Allies.Allies;
+    const chiefCards = yield* ChiefCards.ChiefCards;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -5417,6 +5422,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(Allies.Allies, allies)),
+              Layer.provide(Layer.succeed(ChiefCards.ChiefCards, chiefCards)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),

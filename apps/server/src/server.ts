@@ -224,6 +224,7 @@ import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as Allies from "./ally/Allies.ts";
+import * as ChiefCards from "./orchestration-v2/ChiefCards.ts";
 import * as AllyMail from "./ally/AllyMail.ts";
 import * as GuestHttp from "./guest/http.ts";
 import * as LinkThreadHttp from "./peer/linkThreadHttp.ts";
@@ -1085,8 +1086,11 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
   Layer.provide(PeerLinkRequests.layer),
-  // Other people's Chiefs of Staff, for clients, the chief's tool and the mail routes.
-  Layer.provide(Allies.layer.pipe(Layer.provideMerge(AllyMail.layer))),
+  // Other people's Chiefs of Staff, for clients, the chief's tool and the mail routes, and what
+  // the chiefs want the user to see, for clients and their own tool.
+  Layer.provide(
+    Layer.merge(Allies.layer.pipe(Layer.provideMerge(AllyMail.layer)), ChiefCards.layer),
+  ),
   // Moving a thread to a linked environment, from Settings, menus and agents,
   // and applying one moved here (t3_thread_import).
   Layer.provide(

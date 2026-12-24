@@ -1,0 +1,116 @@
+import { assert, it } from "@effect/vitest";
+import { MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ALLY_CHIEF_MESSAGE_PREFIX } from "@t3tools/contracts/ally";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { cardFromReply } from "./cardFromReply.ts";
+import * as ChiefCards from "./ChiefCards.ts";
+
+const layerTest = ChiefCards.layerStore.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+
+const threadId = ThreadId.make("chief");
+const card = {
+  threadId,
+  task: "store-buttons",
+  title: "Approve the store buttons",
+  line: "The review found nothing.",
+  needsUser: true,
+  projectId: ProjectId.make("web"),
+  replies: ["Merge it"],
+  runId: RunId.make("run-1"),
+};
+
+const say = (runId: string, id: string, role: string, payload: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_messages
+        (message_id, thread_id, run_id, role, streaming, created_at, updated_at, payload_json)
+      VALUES (${id}, ${threadId}, ${runId}, ${role}, 0, ${id}, ${id}, ${JSON.stringify(payload)})
+    `;
+  });
+
+it.effect("keeps one card per task, and since when it waits", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    yield* cards.put(card);
+    const [first] = (yield* cards.list).cards;
+    yield* say("run-1", "2", "assistant", { text: "Ready." });
+    yield* cards.finish({ threadId, runId: card.runId });
+    assert.equal((yield* cards.list).cards[0]?.messageId, MessageId.make("2"));
+
+    yield* cards.put({ ...card, title: "Merged", needsUser: false, replies: [], projectId: null });
+    const { cards: after } = yield* cards.list;
+    assert.equal(after.length, 1);
+    assert.deepInclude(after[0], {
+      title: "Merged",
+      needsUser: false,
+      projectId: card.projectId,
+      messageId: null,
+      createdAt: first!.createdAt,
+    });
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("does not clear a card the user has not seen", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    yield* cards.put(card);
+    yield* cards.clear({ threadId, task: card.task, updatedAt: "earlier" });
+    const [open] = (yield* cards.list).cards;
+    assert.isDefined(open);
+    yield* cards.clear(open!);
+    assert.isEmpty((yield* cards.list).cards);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("makes a card for a report the chief made none for, and for nothing else", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const run = (id: string) =>
+      Effect.gen(function* () {
+        yield* say(id, `${id}-9`, "assistant", { text: "The report is ready. It has 3 pages." });
+        yield* cards.finish({ threadId, runId: RunId.make(id) });
+      });
+    yield* say("asked", "asked-1", "user", { text: "Hi", createdBy: "user" });
+    yield* run("asked");
+    yield* say("ally", `${ALLY_CHIEF_MESSAGE_PREFIX}a:1`, "user", {
+      text: "Hi",
+      createdBy: "agent",
+    });
+    yield* run("ally");
+    yield* say("settled", "settled-1", "user", { text: "Done", createdBy: "agent" });
+    yield* cards.settle({ threadId, runId: RunId.make("settled"), task: "report" });
+    yield* run("settled");
+    assert.isEmpty((yield* cards.list).cards);
+
+    yield* say("report", "report-1", "user", { text: "Done", createdBy: "agent" });
+    yield* run("report");
+    const { cards: open } = yield* cards.list;
+    assert.equal(open.length, 1);
+    assert.deepInclude(open[0], {
+      title: "The report is ready",
+      line: "It has 3 pages.",
+      needsUser: false,
+      messageId: MessageId.make("report-9"),
+    });
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it("reads a card out of a reply", () => {
+  assert.deepEqual(
+    cardFromReply("**Fixed:** the [login page](https://a.b/c) loads. 2 tests added."),
+    {
+      title: "Fixed: the login page loads",
+      line: "2 tests added.",
+    },
+  );
+  assert.deepEqual(cardFromReply("Done"), { title: "Done", line: "" });
+  assert.isNull(cardFromReply("```\ncode\n```"));
+  const long = cardFromReply(`${"word ".repeat(40)}end. More.`);
+  assert.equal(long?.title.endsWith("word…"), true);
+  assert.equal(long?.line.startsWith("word word"), true);
+});

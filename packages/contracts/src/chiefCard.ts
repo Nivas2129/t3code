@@ -1,0 +1,46 @@
+import * as Schema from "effect/Schema";
+
+import { MessageId, ProjectId, RunId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+export const CHIEF_CARD_REPLY_LIMIT = 3;
+
+/** Names a task across its cards, so that a newer one takes the older one's place. */
+export const ChiefCardTask = TrimmedNonEmptyString.check(Schema.isMaxLength(60));
+
+/** What a Chief of Staff wants the user to see about one task, until they have dealt with it. */
+export const ChiefCard = Schema.Struct({
+  /** The chief's. */
+  threadId: ThreadId,
+  task: ChiefCardTask,
+  title: Schema.String,
+  line: Schema.String,
+  /** Only the user can move it forward. Otherwise it is news. */
+  needsUser: Schema.Boolean,
+  /** Whose lead brings it. */
+  projectId: Schema.NullOr(ProjectId),
+  /** What the user would likely say to it, sent as typed. */
+  replies: Schema.Array(Schema.String),
+  runId: RunId,
+  /** The chief's words that belong to it. Null while it still writes them. */
+  messageId: Schema.NullOr(MessageId),
+  /** Since when the task waits for the user. A newer card about it keeps this. */
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+});
+export type ChiefCard = typeof ChiefCard.Type;
+
+export const ChiefCardListInput = Schema.Struct({});
+export const ChiefCardList = Schema.Struct({ cards: Schema.Array(ChiefCard) });
+export type ChiefCardList = typeof ChiefCardList.Type;
+
+export const ChiefCardClearInput = Schema.Struct({
+  threadId: ThreadId,
+  task: ChiefCardTask,
+  /** Of the card the user saw; one that has changed since stays. */
+  updatedAt: Schema.String,
+});
+export type ChiefCardClearInput = typeof ChiefCardClearInput.Type;
+
+export class ChiefCardError extends Schema.TaggedError<ChiefCardError>()("ChiefCardError", {
+  message: Schema.String,
+}) {}

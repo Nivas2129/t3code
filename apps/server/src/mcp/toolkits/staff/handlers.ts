@@ -5,6 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import * as Allies from "../../../ally/Allies.ts";
+import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import { assignmentRoute } from "../../../orchestration-v2/assignmentRoute.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
@@ -100,6 +101,39 @@ const handlers = {
         chiefs: yield* readChiefs(caller),
         linkOf: (thread) => McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
       });
+    }),
+  ),
+  t3_card: McpToolAccess.actsAsCaller((input, runId) =>
+    Effect.gen(function* () {
+      const { caller } = yield* readCaller();
+      if (caller?.staffRole !== "chief" || runId === null)
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Only the Chief of Staff thread puts cards in front of the user. Report to it, or ask with your question tool.",
+        });
+      const cards = yield* ChiefCards.ChiefCards;
+      const threadId = caller.id;
+      yield* (
+        input.state === "settled"
+          ? cards.settle({ threadId, runId, task: input.task })
+          : cards.put({
+              threadId,
+              runId,
+              task: input.task,
+              title: input.title,
+              line: input.line,
+              needsUser: input.state === "needs_user",
+              projectId: input.projectId ?? null,
+              replies: input.replies ?? [],
+            })
+      ).pipe(Effect.mapError(unavailable));
+      const { cards: open } = yield* cards.list.pipe(Effect.mapError(unavailable));
+      return {
+        open: open
+          .filter((card) => card.threadId === threadId)
+          .map(({ task, title, needsUser }) => ({ task, title, needsUser })),
+      };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof StaffToolkit.tools>;

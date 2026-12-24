@@ -528,6 +528,12 @@ import {
   AllySendResult,
 } from "./ally.ts";
 import {
+  ChiefCardClearInput,
+  ChiefCardError,
+  ChiefCardList,
+  ChiefCardListInput,
+} from "./chiefCard.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -755,6 +761,8 @@ export const WS_METHODS = {
   alliesSend: "allies.send",
   alliesDecide: "allies.decide",
   alliesRemove: "allies.remove",
+  chiefCardsSubscribe: "chiefCards.subscribe",
+  chiefCardsClear: "chiefCards.clear",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2823,6 +2831,19 @@ const WsAlliesRemoveRpc = Rpc.make(WS_METHODS.alliesRemove, {
   error: Schema.Union([AllyError, EnvironmentAuthorizationError]),
 });
 
+const WsChiefCardsSubscribeRpc = Rpc.make(WS_METHODS.chiefCardsSubscribe, {
+  payload: ChiefCardListInput,
+  success: ChiefCardList,
+  error: Schema.Union([ChiefCardError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsChiefCardsClearRpc = Rpc.make(WS_METHODS.chiefCardsClear, {
+  payload: ChiefCardClearInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([ChiefCardError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -3010,6 +3031,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsAlliesSendRpc,
   WsAlliesDecideRpc,
   WsAlliesRemoveRpc,
+  WsChiefCardsSubscribeRpc,
+  WsChiefCardsClearRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

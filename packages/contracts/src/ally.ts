@@ -191,3 +191,5 @@ export const AllyMailRefused = Schema.Struct({ error: Schema.String });
 
 /** The sender id a chief's message carries when it came from an ally instead of a thread. */
 export const ALLY_SENDER_PREFIX = "ally:";
+/** Starts the id of that message: the ally's id and their message's id follow. */
+export const ALLY_CHIEF_MESSAGE_PREFIX = "server:ally:";

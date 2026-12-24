@@ -5,6 +5,7 @@
  */
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
+  ALLY_CHIEF_MESSAGE_PREFIX,
   type Ally,
   ALLY_MAIL_ROUTE_PREFIX,
   ALLY_MAIL_UNKNOWN_MAILBOX_CODE,
@@ -83,8 +84,6 @@ const CHECK_TIMEOUT = "60 seconds";
 const MAX_RETRY_MS = 60_000;
 /** While only the other person can change anything, by opening their app. */
 const PATIENT_RETRY_MS = 15 * 60_000;
-/** Starts the id of a message to the chief that carries an ally's: their id and its id follow. */
-const CHIEF_KEY = "server:ally:";
 const HEARTBEAT = Duration.seconds(30);
 
 const decodeIds = Schema.decodeSync(Schema.fromJsonString(Schema.Array(AllyId)));
@@ -512,7 +511,7 @@ const make = Effect.gen(function* () {
         });
     }
     // The same message never reaches the chief twice, however often it is retried.
-    const key = `${CHIEF_KEY}${ally.id}:${message.id}`;
+    const key = `${ALLY_CHIEF_MESSAGE_PREFIX}${ally.id}:${message.id}`;
     yield* threads.sendToThread({
       projectId: chief.projectId,
       commandId: CommandId.make(key),
@@ -1259,16 +1258,16 @@ const make = Effect.gen(function* () {
       WHERE run.thread_id = ${threadId} AND run.status IN ('starting', 'running', 'waiting')
         AND item.type = 'user_message'
         AND (json_extract(item.payload_json, '$.createdBy') = 'user'
-          OR json_extract(item.payload_json, '$.messageId') LIKE ${`${CHIEF_KEY}%`})
+          OR json_extract(item.payload_json, '$.messageId') LIKE ${`${ALLY_CHIEF_MESSAGE_PREFIX}%`})
       ORDER BY item.ordinal DESC LIMIT 1
     `;
-    if (!latest?.key?.startsWith(CHIEF_KEY)) return null;
+    if (!latest?.key?.startsWith(ALLY_CHIEF_MESSAGE_PREFIX)) return null;
     const [message] = yield* sql<AllyGuard.AllyFence>`
       SELECT ally.id AS "allyId", message.id AS "messageId",
         COALESCE(ally.name, 'Someone') AS "name"
       FROM ally_messages AS message JOIN allies AS ally ON ally.id = message.ally_id
       WHERE message.checked = 2
-        AND ${latest.key} = ${CHIEF_KEY} || message.ally_id || ':' || message.id
+        AND ${latest.key} = ${ALLY_CHIEF_MESSAGE_PREFIX} || message.ally_id || ':' || message.id
     `;
     return message ?? null;
   }, Effect.mapError(storageError));

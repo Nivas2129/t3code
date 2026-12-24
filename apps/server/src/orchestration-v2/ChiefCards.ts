@@ -1,0 +1,225 @@
+import {
+  type ChiefCard,
+  type ChiefCardClearInput,
+  ChiefCardError,
+  type ChiefCardList,
+} from "@t3tools/contracts/chiefCard";
+import { MessageId, ProjectId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ALLY_CHIEF_MESSAGE_PREFIX } from "@t3tools/contracts/ally";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { forkParked } from "../serverActivation.ts";
+import { cardFromReply } from "./cardFromReply.ts";
+import * as ThreadManagementService from "./ThreadManagementService.ts";
+
+export type NewChiefCard = Pick<
+  ChiefCard,
+  "threadId" | "task" | "title" | "line" | "needsUser" | "projectId" | "replies" | "runId"
+>;
+
+/** What the chiefs put above the user's composer. */
+export class ChiefCards extends Context.Service<
+  ChiefCards,
+  {
+    readonly list: Effect.Effect<ChiefCardList, ChiefCardError>;
+    readonly subscribe: () => Stream.Stream<ChiefCardList, ChiefCardError>;
+    /** Takes the place of the task's card, if there is one. */
+    readonly put: (card: NewChiefCard) => Effect.Effect<void, ChiefCardError>;
+    /** The task has nothing left for the user. */
+    readonly settle: (input: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly task: string;
+    }) => Effect.Effect<void, ChiefCardError>;
+    /** The user has dealt with it. */
+    readonly clear: (input: ChiefCardClearInput) => Effect.Effect<void, ChiefCardError>;
+    /** A chief's run is over: its cards learn which words are theirs, and a forgotten one is made. */
+    readonly finish: (input: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+    }) => Effect.Effect<void, ChiefCardError>;
+  }
+>()("t3/orchestration-v2/ChiefCards") {}
+
+const storageError = (cause: unknown) =>
+  new ChiefCardError({ message: `Could not read or save the cards: ${String(cause)}` });
+const Replies = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeReplies = Schema.decodeUnknownSync(Replies);
+const encodeReplies = Schema.encodeSync(Replies);
+
+interface Row extends Omit<ChiefCard, "needsUser" | "replies" | "projectId" | "messageId"> {
+  readonly needsUser: number;
+  readonly replies: string;
+  readonly projectId: string | null;
+  readonly messageId: string | null;
+}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const changes = yield* PubSub.sliding<void>(1);
+  /** Runs whose chief has said what the user should see. */
+  const spoken = new Set<string>();
+
+  // Made here rather than in a numbered migration, which would collide with upstream's next ones.
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS chief_cards (
+      thread_id TEXT NOT NULL,
+      task TEXT NOT NULL,
+      title TEXT NOT NULL,
+      line TEXT NOT NULL,
+      needs_user INTEGER NOT NULL,
+      project_id TEXT,
+      replies TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      message_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (thread_id, task)
+    )
+  `;
+
+  const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
+  const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+
+  const list = sql<Row>`
+    SELECT thread_id AS "threadId", task, title, line, needs_user AS "needsUser",
+      project_id AS "projectId", replies, run_id AS "runId", message_id AS "messageId",
+      created_at AS "createdAt", updated_at AS "updatedAt"
+    FROM chief_cards ORDER BY created_at, task
+  `.pipe(
+    Effect.map((rows): ChiefCardList => ({
+      cards: rows.map((row) => ({
+        ...row,
+        needsUser: row.needsUser === 1,
+        replies: decodeReplies(row.replies),
+        projectId: row.projectId === null ? null : ProjectId.make(row.projectId),
+        messageId: row.messageId === null ? null : MessageId.make(row.messageId),
+      })),
+    })),
+    Effect.mapError(storageError),
+  );
+
+  const put: ChiefCards["Service"]["put"] = Effect.fn("ChiefCards.put")(function* (card) {
+    const at = yield* now;
+    yield* sql`
+      INSERT INTO chief_cards (
+        thread_id, task, title, line, needs_user, project_id, replies, run_id, created_at, updated_at
+      ) VALUES (
+        ${card.threadId}, ${card.task}, ${card.title}, ${card.line}, ${card.needsUser ? 1 : 0},
+        ${card.projectId}, ${encodeReplies(card.replies)}, ${card.runId}, ${at}, ${at}
+      )
+      ON CONFLICT (thread_id, task) DO UPDATE SET
+        title = excluded.title, line = excluded.line, needs_user = excluded.needs_user,
+        project_id = COALESCE(excluded.project_id, project_id), replies = excluded.replies,
+        run_id = excluded.run_id, message_id = NULL, updated_at = excluded.updated_at
+    `;
+    spoken.add(card.runId);
+    yield* changed;
+  }, Effect.mapError(storageError));
+
+  const settle: ChiefCards["Service"]["settle"] = Effect.fn("ChiefCards.settle")(function* (input) {
+    spoken.add(input.runId);
+    yield* sql`DELETE FROM chief_cards WHERE thread_id = ${input.threadId} AND task = ${input.task}`;
+    yield* changed;
+  }, Effect.mapError(storageError));
+
+  const clear: ChiefCards["Service"]["clear"] = Effect.fn("ChiefCards.clear")(function* (input) {
+    yield* sql`
+      DELETE FROM chief_cards WHERE thread_id = ${input.threadId} AND task = ${input.task}
+        AND updated_at = ${input.updatedAt}
+    `;
+    yield* changed;
+  }, Effect.mapError(storageError));
+
+  const finish: ChiefCards["Service"]["finish"] = Effect.fn("ChiefCards.finish")(function* ({
+    threadId,
+    runId,
+  }) {
+    const [reply] = yield* sql<{ readonly id: string; readonly text: string }>`
+      SELECT message_id AS "id", json_extract(payload_json, '$.text') AS "text"
+      FROM orchestration_v2_projection_messages
+      WHERE run_id = ${runId} AND thread_id = ${threadId} AND role = 'assistant'
+        AND trim(json_extract(payload_json, '$.text')) <> ''
+      ORDER BY created_at DESC LIMIT 1
+    `;
+    if (spoken.delete(runId)) {
+      if (reply === undefined) return;
+      yield* sql`UPDATE chief_cards SET message_id = ${reply.id} WHERE run_id = ${runId}`;
+      return yield* changed;
+    }
+    // Only what came in while the user may be elsewhere: they read the answer to their own words.
+    const heard = yield* sql<{ readonly id: string; readonly by: string }>`
+      SELECT message_id AS "id", json_extract(payload_json, '$.createdBy') AS "by"
+      FROM orchestration_v2_projection_messages
+      WHERE run_id = ${runId} AND thread_id = ${threadId} AND role = 'user'
+    `;
+    const report =
+      heard.length > 0 &&
+      heard.every(({ id, by }) => by === "agent" && !id.startsWith(ALLY_CHIEF_MESSAGE_PREFIX));
+    const words = report && reply !== undefined ? cardFromReply(reply.text) : null;
+    if (words === null) return;
+    yield* put({
+      ...words,
+      threadId,
+      runId,
+      task: runId.slice(-60),
+      needsUser: false,
+      projectId: null,
+      replies: [],
+    });
+    spoken.delete(runId);
+    yield* sql`UPDATE chief_cards SET message_id = ${reply!.id} WHERE run_id = ${runId}`;
+    yield* changed;
+  }, Effect.mapError(storageError));
+
+  return ChiefCards.of({
+    list,
+    subscribe: () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const subscription = yield* PubSub.subscribe(changes);
+          return Stream.concat(
+            Stream.fromEffect(list),
+            Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => list)),
+          );
+        }),
+      ),
+    put,
+    settle,
+    clear,
+    finish,
+  });
+});
+
+/** Alone, for tests: nothing tells it when a run is over. */
+export const layerStore = Layer.effect(ChiefCards, make);
+
+const layerFinisher = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    yield* forkParked(
+      Stream.runForEach(threads.streamReactorEvents("lifecycle"), (event) =>
+        event.type === "run.updated" && event.payload.status === "completed"
+          ? threads.getThreadShell(event.threadId).pipe(
+              Effect.flatMap((thread) =>
+                thread?.staffRole === "chief"
+                  ? cards.finish({ threadId: event.threadId, runId: event.payload.id })
+                  : Effect.void,
+              ),
+              Effect.catch((cause) => Effect.logWarning("Could not finish a card", { cause })),
+            )
+          : Effect.void,
+      ),
+    );
+  }),
+);
+
+export const layer = layerFinisher.pipe(Layer.provideMerge(layerStore));

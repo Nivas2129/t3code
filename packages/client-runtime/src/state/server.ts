@@ -1746,6 +1746,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:allies:live",
       tag: WS_METHODS.alliesSubscribe,
     }),
+    chiefCardsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:chief-cards:live",
+      tag: WS_METHODS.chiefCardsSubscribe,
+    }),
     homeWidgetsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
@@ -2103,6 +2107,12 @@ export function createServerEnvironmentAtoms<R, E>(
     setScheduledTaskEnabled: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:set-enabled",
       tag: WS_METHODS.scheduledTasksSetEnabled,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    clearChiefCard: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:chief-cards:clear",
+      tag: WS_METHODS.chiefCardsClear,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
