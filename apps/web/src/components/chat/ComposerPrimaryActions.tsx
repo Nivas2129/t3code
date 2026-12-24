@@ -355,7 +355,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
-  const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
+  const sidebarArt = useSidebarStageBackdropVariant(environmentIdentificationMode);
+  // The crew picture belongs to the sidebar; at button size it is only a dark smudge.
+  const stageBackdropVariant = sidebarArt === "crew" ? null : sidebarArt;
 
   const renderStopGenerationButton = (insidePendingAction: boolean) => (
     <StopGenerationButton

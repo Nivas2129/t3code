@@ -2,11 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts/settings";
 import { useId } from "react";
 
+import crewHeader from "../assets/crew/header.webp";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
+import { cn } from "../lib/utils";
 import { primaryServerConfigAtom } from "../state/server";
 
-export type SidebarStageBackdropVariant = "nightly" | "dev";
+/** "crew" is this app's own picture; the others mark a release channel. */
+export type SidebarStageBackdropVariant = "crew" | "nightly" | "dev";
 export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
@@ -21,7 +24,7 @@ export function resolveSidebarStageBackdropVariant(
   const normalized = stageLabel.trim().toLowerCase();
   if (normalized === "nightly") return "nightly";
   if (normalized === "dev") return "dev";
-  return null;
+  return "crew";
 }
 
 export function resolveEnvironmentIdentificationPillLabel(
@@ -57,7 +60,10 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
   return (
     <div
       aria-hidden
-      className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
+      className={cn(
+        "sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 select-none overflow-hidden",
+        variant === "crew" ? "h-24" : "h-20",
+      )}
     >
       <StageBackdropArt variant={variant} />
     </div>
@@ -65,10 +71,24 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "crew") {
+    return (
+      <img
+        alt=""
+        className="size-full object-cover object-top-right"
+        draggable={false}
+        src={crewHeader}
+      />
+    );
+  }
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
-export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+export function StageBackdropButtonArt({
+  variant,
+}: {
+  variant: Exclude<SidebarStageBackdropVariant, "crew">;
+}) {
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
 }
 
