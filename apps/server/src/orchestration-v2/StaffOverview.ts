@@ -1,10 +1,7 @@
-import {
-  type OrchestrationV2ThreadShell,
-  type Project,
-  ProjectId,
-  repositoryGroupingKeyOf,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { Project } from "@t3tools/contracts/project";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";

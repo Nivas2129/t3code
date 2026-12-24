@@ -12,7 +12,9 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import type { EnvironmentId, Play, PromptHabit } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PromptHabit } from "@t3tools/contracts/project";
+import type { Play } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowUpIcon,

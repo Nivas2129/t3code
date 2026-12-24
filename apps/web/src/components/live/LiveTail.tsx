@@ -1,5 +1,6 @@
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
-import type { OrchestrationV2ThreadProjection, RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { useMessages } from "gt-react";
 
 import {

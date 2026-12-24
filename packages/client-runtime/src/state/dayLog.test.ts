@@ -1,4 +1,4 @@
-import type { RunLogEntry } from "@t3tools/contracts";
+import type { RunLogEntry } from "@t3tools/contracts/project";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 

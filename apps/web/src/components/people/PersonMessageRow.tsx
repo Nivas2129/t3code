@@ -1,4 +1,5 @@
-import { ALLY_SENDER_PREFIX, findAlly, type OrchestrationV2LinkedSender } from "@t3tools/contracts";
+import { ALLY_SENDER_PREFIX, findAlly } from "@t3tools/contracts/ally";
+import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { Link } from "@tanstack/react-router";
 import { T, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";

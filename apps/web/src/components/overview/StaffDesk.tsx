@@ -10,7 +10,8 @@ import {
   resolveStaffInbox,
   type StaffInboxEntry,
 } from "@t3tools/client-runtime/state/staff-inbox";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon, ChevronRightIcon, XIcon } from "lucide-react";

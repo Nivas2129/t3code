@@ -4,13 +4,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  MAX_PLAYS,
-  type Play,
-  type PromptHabit,
-  type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PromptHabit } from "@t3tools/contracts/project";
+import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
+import { MAX_PLAYS, type Play } from "@t3tools/contracts/settings";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";

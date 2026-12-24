@@ -1,4 +1,5 @@
-import type { AgentFeedbackMode, OrchestrationV2StaffRole } from "@t3tools/contracts";
+import type { OrchestrationV2StaffRole } from "@t3tools/contracts/orchestrationV2";
+import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 

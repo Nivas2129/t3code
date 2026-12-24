@@ -1,12 +1,7 @@
-import {
-  CommandId,
-  type ModelSelection,
-  type OrchestrationV2StaffRole,
-  type ProjectId,
-  type StaffThreadEnsureInput,
-  type StaffThreadEnsureResult,
-  ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2StaffRole } from "@t3tools/contracts/orchestrationV2";
+import type { StaffThreadEnsureInput, StaffThreadEnsureResult } from "@t3tools/contracts/project";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";

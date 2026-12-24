@@ -1,4 +1,4 @@
-import type { AfterWork } from "@t3tools/contracts";
+import type { AfterWork } from "@t3tools/contracts/settings";
 
 const SHIP = {
   report: [],

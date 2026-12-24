@@ -4,7 +4,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { Ally, AllyListResult, AllyMessage, EnvironmentId } from "@t3tools/contracts";
+import type { Ally, AllyListResult, AllyMessage } from "@t3tools/contracts/ally";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react";
 import { create } from "zustand";
 

@@ -1,4 +1,4 @@
-import { RUN_LOG_LIMIT, RunLogEntry, type RunLogInput } from "@t3tools/contracts";
+import { RUN_LOG_LIMIT, RunLogEntry, type RunLogInput } from "@t3tools/contracts/project";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";

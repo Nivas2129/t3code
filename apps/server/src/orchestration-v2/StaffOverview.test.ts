@@ -1,4 +1,5 @@
-import type { OrchestrationV2ThreadShell, Project } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { Project } from "@t3tools/contracts/project";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 

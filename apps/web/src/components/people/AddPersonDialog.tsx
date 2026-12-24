@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ALLY_NAME_MAX_CHARS, type AllyId } from "@t3tools/contracts";
+import { ALLY_NAME_MAX_CHARS, type AllyId } from "@t3tools/contracts/ally";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 
 import { crewById, EVERYONE, LEAD_CREW } from "~/components/overview/crew";

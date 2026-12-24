@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { ALLY_MESSAGE_MAX_CHARS, type AllyMessage, findAlly } from "@t3tools/contracts";
+import { ALLY_MESSAGE_MAX_CHARS, type AllyMessage, findAlly } from "@t3tools/contracts/ally";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon, UserMinusIcon } from "lucide-react";

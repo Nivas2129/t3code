@@ -1,13 +1,15 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   clampedPositiveInt,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpFailure,
   OrchestratorMcpPrompt,
   OrchestratorMcpThreadSendResult,
-  ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import { StaffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";

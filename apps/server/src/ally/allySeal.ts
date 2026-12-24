@@ -4,7 +4,7 @@
  * its writer, moved to another link, or be given a different spelling of the same writer.
  */
 // ponytail: no forward secrecy; add ratcheting if links ever carry more than work messages.
-import { ALLY_MESSAGE_MAX_CHARS } from "@t3tools/contracts";
+import { ALLY_MESSAGE_MAX_CHARS } from "@t3tools/contracts/ally";
 import * as Aead from "effect/crypto/Aead";
 import * as Digest from "effect/crypto/Digest";
 import * as Kdf from "effect/crypto/Kdf";

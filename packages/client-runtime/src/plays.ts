@@ -1,4 +1,4 @@
-import type { Play } from "@t3tools/contracts";
+import type { Play } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 
 export interface BuiltInPlay {

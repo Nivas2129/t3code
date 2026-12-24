@@ -6,7 +6,7 @@ import {
   resolveDayLog,
   withLiveRuns,
 } from "@t3tools/client-runtime/state/day-log";
-import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { getLocale, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";

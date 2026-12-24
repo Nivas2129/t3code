@@ -1,4 +1,5 @@
-import { AFTER_WORK_STOPS, type AfterWork as Rule, type ProjectId } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { AFTER_WORK_STOPS, type AfterWork as Rule } from "@t3tools/contracts/settings";
 import { T, useGT } from "gt-react";
 import { FlagIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId, useState } from "react";

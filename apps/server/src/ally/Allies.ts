@@ -27,11 +27,8 @@ import {
   type AllySelf,
   type AllySendResult,
   AllyTrouble,
-  CommandId,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ally";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

@@ -1,4 +1,5 @@
-import { type AllyError, findAlly, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { type AllyError, findAlly } from "@t3tools/contracts/ally";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as Allies from "../../../ally/Allies.ts";
