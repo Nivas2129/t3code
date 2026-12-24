@@ -1250,13 +1250,16 @@ const make = Effect.gen(function* () {
   });
 
   const fence: Allies["Service"]["fence"] = Effect.fn("Allies.fence")(function* (threadId) {
-    // The newest message of the run at work. One from the user among them lifts the fence.
+    // The newest message of the run at work. One from the user among them lifts the fence, one from a
+    // lead or another chief does not.
     const [latest] = yield* sql<{ key: string }>`
       SELECT json_extract(item.payload_json, '$.messageId') AS "key"
       FROM orchestration_v2_projection_runs AS run
       JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
       WHERE run.thread_id = ${threadId} AND run.status IN ('starting', 'running', 'waiting')
         AND item.type = 'user_message'
+        AND (json_extract(item.payload_json, '$.createdBy') = 'user'
+          OR json_extract(item.payload_json, '$.messageId') LIKE ${`${CHIEF_KEY}%`})
       ORDER BY item.ordinal DESC LIMIT 1
     `;
     if (!latest?.key?.startsWith(CHIEF_KEY)) return null;

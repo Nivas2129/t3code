@@ -91,6 +91,12 @@ it("shows one of several chiefs its own part, and where the rest is", () => {
   const work = seenBy(all[1]!);
   expect(work.projects.map(({ title }) => title)).toEqual(["Shop"]);
   expect(work.threads.map(({ threadId }) => threadId)).toEqual(["shop work", "errand"]);
-  expect(work.otherChiefs).toEqual([{ name: "Personal", projects: ["Home"] }]);
+  expect(work.otherChiefs).toEqual([
+    {
+      name: "Personal",
+      threadId: "Personal-chief",
+      projects: [{ projectId: "home", title: "Home" }],
+    },
+  ]);
   expect(seenBy(all[0]!).threads.map(({ threadId }) => threadId)).toEqual(["home work"]);
 });

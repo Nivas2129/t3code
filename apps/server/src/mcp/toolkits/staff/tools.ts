@@ -22,7 +22,7 @@ import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 
 const LeadAssignTool = Tool.make("t3_lead_assign", {
   description:
-    "Give work to a project's lead thread, created on first use. It runs the project's workers and reports back to you in a message; end your turn meanwhile. Use as Chief of Staff, or when the user names a project's lead.",
+    "Give work to a project's lead thread, created on first use. It runs the project's workers and reports back to you in a message; end your turn meanwhile. A project of another Chief of Staff goes to that Chief, who tells the user. Use as Chief of Staff, or when the user names a project's lead.",
   parameters: Schema.Struct({
     projectId: ProjectId,
     message: OrchestratorMcpPrompt,

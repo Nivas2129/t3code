@@ -38,9 +38,16 @@ export const StaffOverview = Schema.Struct({
   ),
   /** Threads that matched and are not in `threads`. */
   threadsLeftOut: Schema.Number,
-  /** The user's other Chiefs of Staff. For their projects, tell the user to ask them. */
+  /** The user's other Chiefs of Staff. Work assigned to one of their projects goes to them. */
   otherChiefs: Schema.optional(
-    Schema.Array(Schema.Struct({ name: Schema.String, projects: Schema.Array(Schema.String) })),
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        /** Missing until the user first writes to it. */
+        threadId: Schema.optional(ThreadId),
+        projects: Schema.Array(Schema.Struct({ projectId: ProjectId, title: Schema.String })),
+      }),
+    ),
   ),
 });
 export type StaffOverview = typeof StaffOverview.Type;
@@ -160,9 +167,10 @@ export function staffOverview(input: {
             .filter((chief) => chief !== own)
             .map((chief) => ({
               name: chief.name,
+              ...(chief.threadId === null ? {} : { threadId: chief.threadId }),
               projects: input.projects
                 .filter((project) => chiefOfProject(all, project.id) === chief)
-                .map((project) => project.title),
+                .map(({ id, title }) => ({ projectId: id, title })),
             })),
         }),
   };

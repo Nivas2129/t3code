@@ -1,10 +1,12 @@
-import { chiefOfProject } from "@t3tools/contracts/settings";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 
+import * as Allies from "../../../ally/Allies.ts";
 import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
+import { assignmentRoute } from "../../../orchestration-v2/assignmentRoute.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -22,29 +24,40 @@ const handlers = {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const { caller } = yield* readCaller();
       const { all, own } = yield* readChiefs(caller);
-      const other = chiefOfProject(all, input.projectId);
-      if (own !== undefined && other !== undefined && other !== own)
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: `That project is with the user's other Chief of Staff, ${other.name}. Tell the user to ask there.`,
-        });
       const staff = yield* StaffThreads.StaffThreads;
       const orchestrator = yield* OrchestratorMcpService.OrchestratorMcpService;
-      const lead = yield* staff
-        .ensure({ projectId: input.projectId, modelSelection: caller?.modelSelection })
+      const allies = yield* Effect.serviceOption(Allies.Allies);
+      const route = assignmentRoute({
+        all,
+        own,
+        projectId: input.projectId,
+        callerId: caller?.id,
+        message: input.message,
+        unseen:
+          caller !== undefined &&
+          Option.isSome(allies) &&
+          (yield* allies.value.fence(caller.id).pipe(Effect.mapError(unavailable))) !== null,
+      });
+      const target = yield* staff
+        .ensure(
+          route.chiefId === undefined
+            ? {
+                projectId: input.projectId,
+                modelSelection: route.modelSelection ?? caller?.modelSelection,
+              }
+            : { chiefId: route.chiefId },
+        )
         .pipe(
           Effect.mapError(
             (error) =>
               new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
           ),
         );
-      const reportTo =
-        caller === undefined
-          ? ""
-          : `\n\n(When it is finished or stuck, report the outcome by calling t3_thread_send yourself with threadId ${caller.id}.)`;
       return yield* orchestrator.sendToThread(scope, {
-        threadId: lead.threadId,
-        message: `${input.message}${reportTo}`,
+        threadId: target.threadId,
+        message: route.message,
+        // A turn of its own, so it does not land in the middle of the other chief's work.
+        ...(route.chiefId === undefined ? {} : { mode: "queue" as const }),
         clientRequestId: input.clientRequestId,
       });
     }),

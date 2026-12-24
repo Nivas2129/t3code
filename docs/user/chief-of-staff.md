@@ -11,7 +11,7 @@ With one Chief of Staff, everything goes through one chat. To split it, choose *
 - The faces at the top of the sidebar switch between them. The sidebar, Overview, Inbox and Live show the one you picked, and the number next to the other says how much waits for you there. Search still finds every thread.
 - The first one keeps your current chat and has every project you don't give to someone else. A project you add goes to whoever is on screen.
 - A new account applies to the chief, its leads and the threads they start from then on. A project with its own default model keeps it. Threads that already exist stay on their account.
-- Each knows only its own projects. Asked about another's, it tells you whom to ask.
+- Each knows only its own projects. Ask one about another's project and it passes your message on; the answer comes in the other's chat.
 - Messages from people go to the first one.
 
 Remove one the same way: its chat is archived and its projects go back to the first.
