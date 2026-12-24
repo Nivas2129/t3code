@@ -30,8 +30,11 @@ import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.t
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
+import { thread as t3Thread, writeT3Code } from "./T3CodeHome.testFixtures.ts";
+import * as T3CodeHome from "./T3CodeHome.ts";
 
 interface ScannerTestInput {
+  readonly t3CodeDir?: string;
   readonly claudeHomePath: string;
   readonly codexHomePath: string;
   readonly piAgentDir?: string;
@@ -136,6 +139,7 @@ const layerScannerTest = (input: ScannerTestInput) =>
           input.configBaseDir ?? { prefix: "t3code-scanner-config-" },
         ),
         layerSeededStores(input),
+        Layer.succeed(T3CodeHome.Location, input.t3CodeDir ?? `${input.claudeHomePath}/no-t3-code`),
       ),
     ),
   );
@@ -853,6 +857,44 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    it.effect("lists a chat T3 Code owns once, and leaves out what is over a day old", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const t3CodeDir = path.join(yield* makeTempDir("t3-code-"), "userdata");
+        yield* (yield* FileSystem.FileSystem).makeDirectory(t3CodeDir);
+        const shared = yield* makeTempDir("t3code-workspace-shared-");
+        const stale = yield* makeTempDir("t3code-workspace-stale-");
+        yield* writeT3Code({
+          directory: t3CodeDir,
+          threads: [
+            { thread: t3Thread("mine"), root: shared, ranAt: "2026-08-24T11:00:00.000Z" },
+            { thread: t3Thread("old"), root: stale, ranAt: "2026-08-20T11:00:00.000Z" },
+          ],
+        });
+        const hour = 60 * 60 * 1_000;
+        for (const [slug, cwd, sessionId, age] of [
+          ["-owned", shared, "native-mine", hour],
+          ["-own", shared, "terminal-chat", hour],
+          ["-stale", stale, "last-week", 25 * hour],
+        ] as const) {
+          yield* writeTranscript({
+            filePath: path.join(claudeHomePath, "projects", slug, `${sessionId}.jsonl`),
+            contents: claudeTranscript(cwd, sessionId),
+            mtimeMs: nowMs - age,
+          });
+        }
+
+        const { candidates } = yield* runScan({ claudeHomePath, codexHomePath, t3CodeDir });
+        expect(
+          candidates.map(({ path, threadCount, sources }) => ({ path, threadCount, sources })),
+        ).toEqual([{ path: shared, threadCount: 2, sources: ["t3code", "claudeAgent"] }]);
+      }),
+    );
+
     it.effect("imports a checkout's sessions from the linked worktrees the scan counts", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
@@ -1001,6 +1043,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
     it.effect("finds the cwd on a later line when the first records carry none", () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-01-01T01:00:00.000Z"));
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
         const codexHomePath = yield* makeTempDir("t3code-codex-home-");
@@ -1021,6 +1064,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
     it.effect("reads cwds from short records exactly as the streaming reader does", () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-01-01T01:00:00.000Z"));
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
         const codexHomePath = yield* makeTempDir("t3code-codex-home-");
@@ -1058,6 +1102,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
     it.effect("skips malformed transcripts without failing the scan", () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-05-03T01:00:00.000Z"));
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
         const codexHomePath = yield* makeTempDir("t3code-codex-home-");
@@ -1066,12 +1111,12 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-broken", "a.jsonl"),
           contents: "not json at all\n",
-          mtimeMs: Date.parse("2026-05-01T00:00:00.000Z"),
+          mtimeMs: Date.parse("2026-05-02T10:00:00.000Z"),
         });
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-no-cwd", "a.jsonl"),
           contents: `{"type":"summary"}\n`,
-          mtimeMs: Date.parse("2026-05-02T00:00:00.000Z"),
+          mtimeMs: Date.parse("2026-05-02T12:00:00.000Z"),
         });
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-good", "a.jsonl"),
@@ -1097,6 +1142,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
     it.effect("keeps Codex rollout cwds when the Codex state database is unreadable", () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-05-03T01:00:00.000Z"));
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
@@ -1166,7 +1212,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               },
             }),
           ].join("\n"),
-          mtimeMs: nowMs - 4 * 24 * 60 * 60 * 1000,
+          mtimeMs: nowMs - 4 * 60 * 60 * 1000,
         });
 
         const threads = yield* runRecentThreads({
@@ -1203,17 +1249,17 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-selected", "claude-recent.jsonl"),
           contents: claudeTranscript(workspace, "claude-recent"),
-          mtimeMs: nowMs - 24 * 60 * 60 * 1000,
+          mtimeMs: nowMs - 20 * 60 * 60 * 1000,
         });
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-selected", "claude-old.jsonl"),
           contents: claudeTranscript(workspace, "claude-old"),
-          mtimeMs: nowMs - 31 * 24 * 60 * 60 * 1000,
+          mtimeMs: nowMs - 25 * 60 * 60 * 1000,
         });
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-other", "claude-other.jsonl"),
           contents: claudeTranscript(otherWorkspace, "claude-other"),
-          mtimeMs: nowMs - 24 * 60 * 60 * 1000,
+          mtimeMs: nowMs - 20 * 60 * 60 * 1000,
         });
         yield* writeTranscript({
           filePath: path.join(
@@ -1313,7 +1359,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               message: { role: "assistant", content: [{ type: "text", text: "Legacy answer" }] },
             }),
           ].join("\n"),
-          mtimeMs: nowMs - 2 * 24 * 60 * 60 * 1000,
+          mtimeMs: nowMs - 22 * 60 * 60 * 1000,
         });
 
         const threads = yield* runRecentThreads({

@@ -23,6 +23,12 @@ const STILL_T3_CODE = [
   "about T3 Code (?:and send it )?to the T3 team",
   "Get T3 Code",
   "Download and reinstall T3 Code",
+  // The first-run page brings accounts and chats over from T3 Code.
+  "your T3 Code setup",
+  "favorites\\. T3 Code stays as it is",
+  "still working in T3 Code",
+  't3code:\\s*"T3 Code"',
+  "Could not read T3 Code's",
   // Client names that providers know T3 Code by.
   'CODEX_CLIENT_NAME\\s*=\\s*"T3 Code"',
   'agent_name_hint:\\s*"T3 Code"',

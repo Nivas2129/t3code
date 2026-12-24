@@ -33,12 +33,25 @@ Select **Set up** to scan the QR code for iOS or Android, then sign in to T3 Con
 
 ## Projects and conversation import
 
-T3 Code scans directories used by Claude Code, Codex, and Pi (turn on Pi under **Add more agents** to include Pi sessions).
+Chief of Staff looks at what you worked on in the last 24 hours in the official T3 Code app, Claude Code, Codex, and Pi (turn on Pi under **Add more agents** to include Pi sessions). Nothing is read until you press **Find my projects**.
 
-- Git repositories active in the last 30 days with at least three conversations are pre-selected (excluding already-added projects). Use **Review all** to customize the selection.
+- Git repositories with a conversation from the last 24 hours are pre-selected (excluding already-added projects), and so are the projects T3 Code has. Use **Review all** to customize the selection.
 - Your home directory, the system temporary directory, and `Downloads` are never offered on their own. Add one as a project first, for example `t3 project add ~`, and it appears in **Review all** with its conversations.
 - Codex chats kept in its scratch folder count toward their Codex project.
-- Conversations active in the last 30 days are imported so you can continue them in T3 Code.
+- Older conversations stay where they are.
+
+### From T3 Code
+
+When T3 Code is on the same computer, **Use your T3 Code setup** appears above the agents.
+
+- **Bring it in** copies your agent accounts with their keys, default model, model preferences, and favorites. Anything already set in Chief of Staff stays as it is.
+- Threads keep their title, model, branch, worktree, and pull requests, and continue the same agent session.
+- Threads still working in T3 Code stay there. Import again when they are done.
+- T3 Code itself is only read, never changed.
+
+After the import, continue each conversation in one app only. Both apps use the same agent session, so writing from both mixes them up.
+
+MCP servers, chats without a project, and sub-agent threads are not brought over. Antigravity needs a new sign-in.
 
 ### Import limits
 

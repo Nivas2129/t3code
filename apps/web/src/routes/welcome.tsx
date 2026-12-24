@@ -15,7 +15,6 @@ import * as Option from "effect/Option";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { DesktopSignInStep } from "../components/onboarding/DesktopSignInStep";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
-import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import {
   useEnvironmentCatalogReady,
   useEnvironmentIdentities,
@@ -71,7 +70,6 @@ function WelcomeRouteView() {
   // The root can remount this pending outlet after navigation; do not reopen setup.
   const isWelcomeRoute = useLocation({ select: ({ pathname }) => /^\/welcome\/?$/.test(pathname) });
   const [dismissed, setDismissed] = useState(false);
-  const openNewThread = useNewThreadHandler();
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
   return (
@@ -89,15 +87,9 @@ function WelcomeRouteView() {
               ? () => router.history.back()
               : undefined
         }
-        onDone={async (projectRef) => {
+        onDone={async () => {
           setDismissed(true);
-          if (projectRef !== undefined) {
-            await openNewThread(projectRef, { replace: true }).catch(() =>
-              navigate({ to: "/", replace: true }),
-            );
-            return;
-          }
-          await navigate({ to: "/", replace: true });
+          await navigate({ to: "/overview", replace: true });
         }}
       />
     </DesktopSignInStep>

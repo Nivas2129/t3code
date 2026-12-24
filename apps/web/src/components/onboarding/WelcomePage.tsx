@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type AgentSessionProjectCandidate,
+  AgentSessionProjectSource,
   AgentSessionSource,
 } from "@t3tools/contracts/agentSessions";
 import {
@@ -35,12 +36,14 @@ import {
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   FolderSearchIcon,
+  ImportIcon,
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
@@ -89,7 +92,7 @@ import {
   welcomeImportSelectionKey,
 } from "../../onboarding/welcomeState";
 import { newProjectId, randomUUID } from "../../lib/utils";
-import { agentSessionImport } from "../../state/agentSessions";
+import { agentSessionImport, importT3CodeSetup, t3CodeSetup } from "../../state/agentSessions";
 import { readProjects, useProjects, waitForProject } from "../../state/entities";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
 import { managedTelemetryOffMessage, useManagedPolicy } from "../../state/managedPolicy";
@@ -337,6 +340,10 @@ export function WelcomePage({
               isPrimary={isPrimary}
               setupInstanceId={setupInstanceId}
               onImportSourceEnabled={() => scans[0]?.refresh()}
+              onSetupImported={() => {
+                if (scanRequested) scans[0]?.refresh();
+                else setScanRequested(true);
+              }}
             />
             {projectsOpen ? (
               <div id={`projects:${environmentId}`}>
@@ -577,6 +584,7 @@ function AgentsSection({
   isPrimary,
   setupInstanceId,
   onImportSourceEnabled,
+  onSetupImported,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -584,6 +592,8 @@ function AgentsSection({
   readonly setupInstanceId: ProviderInstanceId | undefined;
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
+  // T3 Code's accounts bring their own agent history, so the projects can be found right away.
+  readonly onSetupImported: () => void;
 }) {
   const { serverConfig, checking, readyCount, firstClass, found, available } =
     useWelcomeAgents(environmentId);
@@ -814,6 +824,13 @@ function AgentsSection({
       />
       <div className="mt-10 border-t border-border/60">
         <WelcomeSection title={gt`Agents`}>
+          <T3CodeSetupRow
+            environmentId={environmentId}
+            onImported={() => {
+              void refreshProviders({ environmentId, input: {} });
+              onSetupImported();
+            }}
+          />
           {firstClass.map((provider) => (
             <SetupAgentRow
               key={provider.instanceId}
@@ -941,6 +958,70 @@ function AgentsSection({
   );
 }
 
+function useT3CodeSetup(environmentId: EnvironmentId) {
+  return AsyncResult.getOrElse(useAtomValue(t3CodeSetup({ environmentId, input: {} })), () => null);
+}
+
+/** Offers T3 Code's agent accounts and model choices; gone when this app already has them all. */
+function T3CodeSetupRow({
+  environmentId,
+  onImported,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly onImported: () => void;
+}) {
+  const gt = useGT();
+  const agents = useT3CodeSetup(environmentId)?.agents ?? [];
+  const importSetup = useAtomCommand(importT3CodeSetup, { reportFailure: false });
+  const [step, setStep] = useState<"offer" | "importing" | "done">("offer");
+  if (agents.length === 0 && step !== "done") return null;
+  const bringIn = async () => {
+    setStep("importing");
+    const result = await importSetup({ environmentId, input: {} });
+    if (result._tag === "Success") {
+      setStep("done");
+      onImported();
+      return;
+    }
+    setStep("offer");
+    if (isAtomCommandInterrupted(result)) return;
+    const cause = squashAtomCommandFailure(result);
+    toastManager.add({
+      type: "error",
+      title: gt`Could not bring in your T3 Code setup`,
+      ...(cause instanceof Error ? { description: cause.message } : {}),
+    });
+  };
+  return (
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+      <RowIcon>
+        <ImportIcon className="size-4" />
+      </RowIcon>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-foreground">
+          <T>Use your T3 Code setup</T>
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          <T>Your agent accounts, default model and favorites. T3 Code stays as it is.</T>
+        </span>
+      </span>
+      {step === "done" ? (
+        <span
+          role="status"
+          className="flex items-center gap-1.5 text-xs text-success-foreground motion-safe:animate-step-in"
+        >
+          <CheckIcon className="size-3.5" />
+          <T>Brought in</T>
+        </span>
+      ) : (
+        <Button size="sm" disabled={step === "importing"} onClick={() => void bringIn()}>
+          {step === "importing" ? gt`Bringing it in…` : gt`Bring it in`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 // A quiet preview of what the fold holds; the names are inside it.
 function AgentLogoStack({
   providers,
@@ -1017,8 +1098,8 @@ function FindProjectsSection({
           </span>
           <span className="block text-xs text-muted-foreground">
             <T>
-              T3 Code can read your <Var>{importSourcesLabel}</Var> session history to find the
-              folders you worked in, and their git remotes.
+              Chief of Staff can read your <Var>{importSourcesLabel}</Var> history on this computer
+              to find the projects and chats you worked on in the last 24 hours.
             </T>
           </span>
         </span>
@@ -1109,7 +1190,13 @@ function ProjectsSection({
           {m(SCAN_LIMIT_MESSAGE)}
         </p>
       </WelcomeSection>
-    ) : null;
+    ) : (
+      <WelcomeSection title={gt`Projects`}>
+        <p className="text-sm leading-10 text-muted-foreground" role="status">
+          <T>Nothing from the last 24 hours. You can add a project folder after you start.</T>
+        </p>
+      </WelcomeSection>
+    );
   }
 
   const allKeys = candidates.map((candidate) => candidate.key);
@@ -1150,7 +1237,7 @@ function ProjectsSection({
             </span>
             <span className="block text-xs text-muted-foreground">
               <T>
-                From your <Var>{importSourcesLabel}</Var> history
+                Active in the last 24 hours in <Var>{importSourcesLabel}</Var>
               </T>
             </span>
           </span>
@@ -1792,6 +1879,7 @@ function useProjectImport({
         ? selection.filter((candidate) => importedProjects.has(candidate.key)).length
         : 0;
     let skippedThreadCount = 0;
+    let runningThreadCount = 0;
     const refreshEnvironments = new Set<EnvironmentId>();
     // Resolves false when the run stopped early: a newer run, an unmount, or lost access.
     const importEach = async () => {
@@ -1851,6 +1939,7 @@ function useProjectImport({
             (importedThreads.get(candidate.key) ?? 0) + threadImportResult.value.importedCount,
           );
           skippedThreadCount += threadImportResult.value.skippedCount;
+          runningThreadCount += threadImportResult.value.runningCount ?? 0;
           if (threadImportResult.value.importedCount > 0) {
             projectsWithImportedHistoryRef.current.set(
               candidate.key,
@@ -1912,6 +2001,16 @@ function useProjectImport({
       } else {
         importWarningRef.current = gt`Could not import thread history.`;
       }
+    }
+    if (runningThreadCount > 0) {
+      const stillWorking = gt`${plural(
+        { count: runningThreadCount },
+        {
+          one: part`${{ count: runningThreadCount }} thread is still working in T3 Code, so it stayed there. Import again when it is done.`,
+          other: part`${{ count: runningThreadCount }} threads are still working in T3 Code, so they stayed there. Import again when they are done.`,
+        },
+      )}`;
+      importWarningRef.current = [importWarningRef.current, stillWorking].filter(Boolean).join(" ");
     }
     finishAfterImport();
   };
@@ -2118,7 +2217,9 @@ function ImportCandidateRow({
         label={candidate.path}
         variant="path"
       >
-        {label !== undefined ? <span className="truncate text-sm font-medium">{label}</span> : null}
+        {label !== undefined ? (
+          <span className="max-w-3/5 shrink-0 truncate text-sm font-medium">{label}</span>
+        ) : null}
         {path !== undefined ? (
           <ProjectPathText
             path={path}
@@ -2135,7 +2236,8 @@ function ImportCandidateRow({
   );
 }
 
-const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
+const IMPORT_SOURCE_NAMES: Record<AgentSessionProjectSource, string> = {
+  t3code: "T3 Code",
   claudeAgent: "Claude Code",
   codex: "Codex",
   pi: "Pi",
@@ -2143,8 +2245,11 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
 // The scan reads only agents that are turned on, so name only those.
 function useImportSourcesLabel(environmentId: EnvironmentId) {
   const providers = useAtomValue(environmentProvidersIgnoringCheckedAtAtom(environmentId));
-  const sources = AgentSessionSource.literals.filter((source) =>
-    providers?.some((provider) => provider.enabled && provider.driver === source),
+  const hasT3Code = useT3CodeSetup(environmentId)?.found === true;
+  const sources = AgentSessionProjectSource.literals.filter((source) =>
+    source === "t3code"
+      ? hasT3Code
+      : providers?.some((provider) => provider.enabled && provider.driver === source),
   );
   return {
     count: sources.length,
@@ -2159,23 +2264,27 @@ function ImportRowMeta({
   threadCount,
   lastActiveAt,
 }: {
-  readonly sources: ReadonlyArray<AgentSessionSource> | null;
+  readonly sources: ReadonlyArray<AgentSessionProjectSource> | null;
   readonly threadCount: number;
   readonly lastActiveAt: string | null;
 }) {
   const messages = useMessages();
   const age = lastActiveAt === null ? "" : formatCompactRelativeTime(lastActiveAt, messages);
   return (
-    <span className="ml-auto grid shrink-0 grid-cols-[1rem_1rem_1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
-      {AgentSessionSource.literals.map((source) => (
+    <span className="ml-auto grid shrink-0 grid-cols-[1rem_1rem_1rem_1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
+      {AgentSessionProjectSource.literals.map((source) => (
         <span key={source} className="flex size-4 items-center justify-center">
           {sources?.includes(source) ? (
             <span role="img" aria-label={IMPORT_SOURCE_NAMES[source]}>
-              <ProviderInstanceIcon
-                driverKind={ProviderDriverKind.make(source)}
-                displayName={IMPORT_SOURCE_NAMES[source]}
-                iconClassName="size-3"
-              />
+              {source === "t3code" ? (
+                <span className="text-2xs font-semibold">T3</span>
+              ) : (
+                <ProviderInstanceIcon
+                  driverKind={ProviderDriverKind.make(source)}
+                  displayName={IMPORT_SOURCE_NAMES[source]}
+                  iconClassName="size-3"
+                />
+              )}
             </span>
           ) : null}
         </span>

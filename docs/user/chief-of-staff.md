@@ -16,6 +16,8 @@ Choose the flag next to a project's name to say how far its lead goes when a thr
 
 ## Bring in another T3 Code
 
+To move your accounts and recent chats over from T3 Code on this computer, see [From T3 Code](./welcome-page.md#from-t3-code).
+
 Threads in another T3 Code app, on this machine or another, can show up here too:
 
 1. In the other app, open **Settings › Sharing & access** and create a pairing link.

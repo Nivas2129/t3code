@@ -19,6 +19,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -51,6 +52,7 @@ import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
+import { thread as t3Thread, writeT3Code } from "./T3CodeHome.testFixtures.ts";
 import * as T3ProjectFileLoader from "./T3ProjectFileLoader.ts";
 
 const projectId = ProjectId.make("agent-session-import-project");
@@ -238,6 +240,8 @@ const makeImporter = Effect.fn(function* (
     ServerSettings.ServerSettingsService,
     ServerSettingsError
   > = ServerSettings.layerTest(),
+  t3: AgentSessionScanner.AgentSessionScanner["Service"]["recentT3Threads"] = () =>
+    Effect.succeed({ databasePath: "", threads: [] }),
 ) {
   const sql = yield* SqlClient.SqlClient;
   const events = yield* EventStore.EventStoreV2;
@@ -384,6 +388,7 @@ const makeImporter = Effect.fn(function* (
             AgentSessionScanner.AgentSessionScanner.of({
               scan: Effect.die("unused in AgentSessionImporter tests"),
               recentThreads: () => Stream.fromIterable(candidates),
+              recentT3Threads: t3,
             }),
           ),
           Layer.succeed(
@@ -507,6 +512,58 @@ it.effect(
         });
       }
     }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("brings a T3 Code thread in once with its session, and leaves a running one", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const root = "/workspace/project";
+    const ranAt = "2026-12-24T08:00:00.000Z";
+    const pullRequest = {
+      projectId: t3Thread("idle").projectId,
+      repository: "a/b",
+      number: 7,
+      url: "https://github.com/a/b/pull/7",
+    };
+    yield* writeT3Code({
+      directory,
+      threads: [
+        { thread: t3Thread("idle", { linkedPullRequest: pullRequest }), root, ranAt },
+        { thread: t3Thread("busy"), root, ranAt, running: true },
+      ],
+    });
+    const importer = yield* makeImporter([], undefined, undefined, undefined, undefined, () =>
+      Effect.succeed({
+        databasePath: `${directory}/statev2.sqlite`,
+        threads: [
+          { id: "idle", root, activeAt: ranAt, running: false },
+          { id: "busy", root, activeAt: ranAt, running: true },
+        ],
+      }),
+    );
+
+    expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0, runningCount: 1 });
+    const { thread, messages, providerThreads, runs } = yield* projections.getThreadRecords(
+      ThreadId.make("idle"),
+      ["messages", "providerThreads", "runs"],
+    );
+    expect(thread).toMatchObject({
+      projectId,
+      title: "Title idle",
+      branch: "feature",
+      linkedPullRequest: { ...pullRequest, projectId },
+    });
+    expect(messages.map(({ text }) => text)).toEqual(["user in idle", "assistant in idle"]);
+    expect(providerThreads.map((session) => session.nativeThreadRef?.nativeId)).toEqual([
+      "native-idle",
+    ]);
+    expect(runs).toEqual([]);
+    expect(yield* Effect.option(projections.getThread(ThreadId.make("busy")))).toEqual(
+      Option.none(),
+    );
+    expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 0, runningCount: 1 });
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(persistence, NodeServices.layer))),
 );
 
 it.effect(

@@ -40,10 +40,13 @@ import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.t
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 import * as ProjectService from "./ProjectService.ts";
+import * as T3CodeHome from "./T3CodeHome.ts";
 
 const IMPORT_EVENT_PREFIX = "agent-session-import:v2";
 // Keeps each IN (?) query below SQLite's 32,766 bound-parameter limit.
 const THREAD_METADATA_BATCH_SIZE = 10_000;
+// The first request and the newest messages, as for agent transcripts. The agent keeps the rest.
+const MAX_T3_MESSAGES = 200;
 const CLAUDE_SESSION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -156,6 +159,127 @@ const make = Effect.gen(function* () {
   const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
+
+  /**
+   * Brings one T3 Code thread here under its own id, so importing again finds it. It continues the
+   * same agent session with the same model, branch and checkout; tool activity is not copied.
+   */
+  const importT3Thread = Effect.fn("importT3Thread")(function* (input: {
+    readonly databasePath: string;
+    readonly threadId: ThreadId;
+    readonly projectId: ProjectId;
+  }) {
+    const { threadId, projectId } = input;
+    const existing = yield* Effect.option(orchestrator.getThreadRecords(threadId, []));
+    if (Option.isSome(existing)) return "existing" as const;
+    const stored = yield* T3CodeHome.readThread(input.databasePath, threadId);
+    if (stored === null || stored.messages.length === 0) return "unreadable" as const;
+    const { thread: theirs, providerThread: theirSession } = stored;
+    const first = stored.messages.find(({ role }) => role === "user") ?? stored.messages[0]!;
+    const newest = stored.messages.slice(-(MAX_T3_MESSAGES - 1));
+    const messages = newest.includes(first) ? newest : [first, ...newest];
+    const omittedMessageCount = stored.messages.length - messages.length;
+    const providerThread: OrchestrationV2ProviderThread | null =
+      theirSession === null || theirSession.nativeThreadRef === null
+        ? null
+        : {
+            ...theirSession,
+            providerSessionId: null,
+            appThreadId: threadId,
+            ownerNodeId: null,
+            nativeConversationHeadRef: null,
+            status: "idle",
+            firstRunOrdinal: null,
+            lastRunOrdinal: null,
+            handoffIds: [],
+            forkedFrom: null,
+            pendingBackgroundTasks: [],
+          };
+    const at = theirs.updatedAt;
+    // Pull requests are looked up through a project, and T3 Code's project ids mean nothing here.
+    const here = <P extends { readonly projectId: ProjectId }>(reference: P | null | undefined) =>
+      reference == null || reference.projectId !== theirs.projectId
+        ? null
+        : { ...reference, projectId };
+    const thread: OrchestrationV2AppThread = {
+      createdBy: "system",
+      creationSource: "server",
+      id: threadId,
+      projectId,
+      title: theirs.title,
+      providerInstanceId: theirs.providerInstanceId,
+      modelSelection: theirs.modelSelection,
+      runtimeMode:
+        ceiling !== undefined && isRuntimeModeAbove(theirs.runtimeMode, ceiling)
+          ? ceiling
+          : theirs.runtimeMode,
+      interactionMode: theirs.interactionMode,
+      branch: theirs.branch,
+      worktreePath: theirs.worktreePath,
+      linkedPullRequest: here(theirs.linkedPullRequest),
+      ...(theirs.pullRequests === undefined ? {} : { pullRequests: theirs.pullRequests }),
+      branchPullRequest: here(theirs.branchPullRequest),
+      activeProviderThreadId: providerThread?.id ?? null,
+      historyOrigin: "v1_import",
+      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+      forkedFrom: null,
+      createdAt: theirs.createdAt,
+      updatedAt: at,
+      archivedAt: null,
+      settledOverride: theirs.settledOverride,
+      settledAt: theirs.settledAt,
+      unsettledAt: null,
+      snoozedUntil: null,
+      snoozedAt: null,
+      pinnedAt: null,
+      pinOrderKey: null,
+      activeOrderKey: null,
+      lastVisitedAt: at,
+      deletedAt: null,
+    };
+    const committed = yield* eventSink.write({
+      ...(providerThread === null ? {} : { unlessNativeThreadOwned: providerThread }),
+      events: [
+        {
+          id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${threadId}:created`),
+          type: "thread.created",
+          threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: thread.createdAt,
+          payload: thread,
+        },
+        ...(omittedMessageCount > 0
+          ? [historyTruncatedEvent({ threadId, at: thread.createdAt, omittedMessageCount })]
+          : []),
+        ...messages.flatMap(({ role, text, createdAt }, index) =>
+          messageEvents({
+            threadId,
+            index,
+            message: {
+              role: role === "user" ? "user" : "assistant",
+              text,
+              createdAt: DateTime.formatIso(createdAt),
+            },
+          }),
+        ),
+        ...(providerThread === null
+          ? []
+          : [
+              {
+                id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${providerThread.id}`),
+                type: "provider-thread.updated" as const,
+                threadId,
+                driver: providerThread.driver,
+                providerInstanceId: providerThread.providerInstanceId,
+                occurredAt: at,
+                payload: providerThread,
+              },
+            ]),
+      ],
+    });
+    return committed.length === 0 ? ("existing" as const) : ("imported" as const);
+  });
+
   const importRecentAgentThreads = Effect.fn("importRecentAgentThreadsV2")(function* (
     input: AgentSessionImportInput,
   ) {
@@ -231,9 +355,34 @@ const make = Effect.gen(function* () {
     let skippedCount = 0;
     const skipped = new Map<ImportSkipReason, number>();
     const skip = (reason: ImportSkipReason) => {
-      skippedCount += 1;
+      // A chat nobody got an answer in lost nothing, so it is logged without being reported.
+      if (reason !== "nothing-to-import") skippedCount += 1;
       skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
     };
+
+    const t3 = yield* scanner.recentT3Threads(project.workspaceRoot);
+    let runningCount = 0;
+    for (const { id, running } of t3.threads) {
+      // Two apps driving one agent session at once would corrupt it.
+      if (running) {
+        runningCount += 1;
+        continue;
+      }
+      const threadId = ThreadId.make(id);
+      const outcome = yield* importT3Thread({
+        databasePath: t3.databasePath,
+        threadId,
+        projectId: input.projectId,
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not import a T3 Code thread", { threadId, cause }).pipe(
+            Effect.as("failed" as const),
+          ),
+        ),
+      );
+      if (outcome === "imported") importedCount += 1;
+      else if (outcome !== "existing") skip(outcome);
+    }
 
     yield* Stream.runForEach(outcomes, (outcome) =>
       Effect.gen(function* () {
@@ -404,15 +553,16 @@ const make = Effect.gen(function* () {
             createdAt,
             updatedAt,
             archivedAt: null,
-            settledOverride: "settled",
-            settledAt: updatedAt,
+            // Only chats from the last day come along, so they are still being worked on.
+            settledOverride: null,
+            settledAt: null,
             unsettledAt: null,
             snoozedUntil: null,
             snoozedAt: null,
             pinnedAt: null,
             pinOrderKey: null,
             activeOrderKey: null,
-            lastVisitedAt: null,
+            lastVisitedAt: updatedAt,
             deletedAt: null,
           };
           const providerThread: OrchestrationV2ProviderThread = {
@@ -528,7 +678,11 @@ const make = Effect.gen(function* () {
       });
     }
 
-    return { importedCount, skippedCount } satisfies AgentSessionImportResult;
+    return {
+      importedCount,
+      skippedCount,
+      ...(runningCount === 0 ? {} : { runningCount }),
+    } satisfies AgentSessionImportResult;
   });
 
   /**

@@ -137,6 +137,7 @@ import {
   AgentSessionImportResult,
   AgentSessionScanInput,
   AgentSessionScanResult,
+  AgentSetup,
   AgentSessionScanError,
 } from "./agentSessions.ts";
 import {
@@ -592,6 +593,8 @@ export const WS_METHODS = {
   filesystemGetMetadata: "filesystem.getMetadata",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
+  agentSessionsSetup: "agentSessions.setup",
+  agentSessionsImportSetup: "agentSessions.importSetup",
   assetsCreateUrl: "assets.createUrl",
   assetsPersistChatAttachments: "assets.persistChatAttachments",
   attachmentsCreateUploadUrl: "attachments.createUploadUrl",
@@ -2026,6 +2029,17 @@ const WsAgentSessionsScanRpc = Rpc.make(WS_METHODS.agentSessionsScan, {
   error: Schema.Union([AgentSessionScanError, EnvironmentAuthorizationError]),
 });
 
+const WsAgentSessionsSetupRpc = Rpc.make(WS_METHODS.agentSessionsSetup, {
+  payload: AgentSessionScanInput,
+  success: AgentSetup,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentSessionsImportSetupRpc = Rpc.make(WS_METHODS.agentSessionsImportSetup, {
+  payload: AgentSessionScanInput,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
 const WsAgentSessionsImportRpc = Rpc.make(WS_METHODS.agentSessionsImport, {
   payload: AgentSessionImportInput,
   success: AgentSessionImportResult,
@@ -3088,6 +3102,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsFilesystemGetMetadataRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
+  WsAgentSessionsSetupRpc,
+  WsAgentSessionsImportSetupRpc,
   WsAssetsCreateUrlRpc,
   WsAssetsPersistChatAttachmentsRpc,
   WsAttachmentsCreateUploadUrlRpc,

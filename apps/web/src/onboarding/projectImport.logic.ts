@@ -5,8 +5,7 @@ import {
 import type { AgentSessionProjectCandidate } from "@t3tools/contracts/agentSessions";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
-const RECENT_PROJECT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-const DEFAULT_SELECTION_MIN_THREADS = 3;
+const RECENT_PROJECT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** Treat candidates missing git as repositories for servers predating git scans. */
 export function partitionOnboardingProjects<T extends AgentSessionProjectCandidate>(
@@ -18,8 +17,8 @@ export function partitionOnboardingProjects<T extends AgentSessionProjectCandida
   return {
     available: candidates,
     recent: candidates.filter((candidate) => {
-      if (candidate.git === null) return false;
-      if (candidate.threadCount < DEFAULT_SELECTION_MIN_THREADS) return false;
+      // A folder an agent merely ran in needs git to count; one T3 Code has was chosen.
+      if (candidate.git === null && !candidate.sources.includes("t3code")) return false;
       if (candidate.lastActiveAt === null) return false;
       const lastActiveAt = Date.parse(candidate.lastActiveAt);
       return lastActiveAt >= cutoff && lastActiveAt <= now;

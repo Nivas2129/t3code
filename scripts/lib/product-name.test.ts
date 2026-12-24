@@ -9,6 +9,10 @@ describe("product name", () => {
       "Written by T3 Code: runs the desktop app's bundled t3 CLI.",
       'V1 = ["T3 Code (Alpha)"]',
       "Use T3 Code on your phone",
+      "Use your T3 Code setup",
+      "Your agent accounts, default model and favorites. T3 Code stays as it is.",
+      "2 chats are still working in T3 Code, so they stayed there.",
+      '{ codex: "Codex", t3code: "T3 Code" }',
       'const CODEX_CLIENT_NAME = "T3 Code";',
     ])
       assert.equal(renameProduct(kept), kept);

@@ -33,15 +33,17 @@ const github = (repository: string) => ({
 });
 
 describe("partitionOnboardingProjects", () => {
-  it("keeps projects older than 30 days out of the default selection", () => {
-    const recent = candidate("/projects/recent");
-    const older = candidate("/projects/older", {
-      lastActiveAt: "2026-07-01T12:00:00.000Z",
-    });
+  it("selects projects active in the last day, without git only when T3 Code has them", () => {
+    const today = "2026-08-22T09:00:00.000Z";
+    const recent = candidate("/projects/recent", { lastActiveAt: today, threadCount: 1 });
+    const older = candidate("/projects/older");
+    const folder = candidate("/notes", { lastActiveAt: today, git: null });
+    const t3Folder = candidate("/plans", { lastActiveAt: today, git: null, sources: ["t3code"] });
+    const available = [recent, older, folder, t3Folder];
 
-    expect(partitionOnboardingProjects([recent, older], now)).toEqual({
-      available: [recent, older],
-      recent: [recent],
+    expect(partitionOnboardingProjects(available, now)).toEqual({
+      available,
+      recent: [recent, t3Folder],
     });
   });
 });

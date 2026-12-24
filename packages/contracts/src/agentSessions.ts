@@ -1,9 +1,13 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export const AgentSessionSource = Schema.Literals(["claudeAgent", "codex", "pi"]);
 export type AgentSessionSource = typeof AgentSessionSource.Type;
+
+/** Where a listed project's chats come from: an agent's own history, or T3 Code on that computer. */
+export const AgentSessionProjectSource = Schema.Literals(["t3code", "claudeAgent", "codex", "pi"]);
+export type AgentSessionProjectSource = typeof AgentSessionProjectSource.Type;
 
 export const AgentSessionImportSource = Schema.Struct({
   provider: AgentSessionSource,
@@ -33,7 +37,7 @@ export const AgentSessionProjectCandidate = Schema.Struct({
   path: TrimmedNonEmptyString,
   title: TrimmedNonEmptyString,
   projectId: Schema.optional(ProjectId),
-  sources: Schema.Array(AgentSessionSource),
+  sources: Schema.Array(AgentSessionProjectSource),
   threadCount: NonNegativeInt,
   lastActiveAt: Schema.NullOr(IsoDateTime),
   alreadyImported: Schema.Boolean,
@@ -75,8 +79,24 @@ export class AgentSessionImportProjectChangedError extends Schema.TaggedError<Ag
 export const AgentSessionImportResult = Schema.Struct({
   importedCount: NonNegativeInt,
   skippedCount: NonNegativeInt,
+  /** T3 Code chats left there because their agent was still working. */
+  runningCount: Schema.optionalKey(NonNegativeInt),
 });
 export type AgentSessionImportResult = typeof AgentSessionImportResult.Type;
+
+/** The agent accounts T3 Code has on this computer that this app does not have yet. */
+export const AgentSetup = Schema.Struct({
+  /** Whether T3 Code is on this computer at all. */
+  found: Schema.Boolean,
+  agents: Schema.Array(
+    Schema.Struct({
+      instanceId: ProviderInstanceId,
+      driver: ProviderDriverKind,
+      displayName: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type AgentSetup = typeof AgentSetup.Type;
 
 export class AgentSessionScanError extends Schema.TaggedError<AgentSessionScanError>()(
   "AgentSessionScanError",

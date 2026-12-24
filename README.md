@@ -25,6 +25,7 @@ You
 - **It asks only when it needs you.** Questions come back to one place, with one-tap answers.
 - **Watch every thread live.** Running threads sit side by side, and you can reply to any of them.
 - **Set how far a lead goes.** Report, commit, push or open a pull request, chosen per project. A lead never merges unless you ask.
+- **Start where you left off.** The first run brings in your accounts from T3 Code and the last 24 hours of chats from T3 Code, Claude Code and Codex.
 - **Link a friend.** Your Chief of Staff can ask theirs. Only messages cross over, encrypted between the two apps.
 
 It runs on the agents you are already signed in to, such as Claude Code and Codex, and keeps everything else T3 Code does.

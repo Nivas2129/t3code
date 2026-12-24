@@ -32,6 +32,8 @@ const state = vi.hoisted(() => ({
   candidates: null as unknown,
   createProject: vi.fn(),
   importThreads: vi.fn(),
+  t3CodeSetup: null as unknown,
+  importT3CodeSetup: vi.fn(),
   refreshProviders: vi.fn(),
   mutateProviderInstance: vi.fn(),
   completeOnboarding: vi.fn(),
@@ -129,6 +131,8 @@ vi.mock(import("../../state/projects"), async (original) => ({
 vi.mock(import("../../state/agentSessions"), async (original) => ({
   ...(await original()),
   agentSessionImport: "importThreads" as never,
+  t3CodeSetup: (() => state.t3CodeSetup) as never,
+  importT3CodeSetup: "importT3CodeSetup" as never,
 }));
 vi.mock(import("../../onboarding/useProjectScans"), async (original) => {
   const { useAtomValue } = await import("@effect/atom-react");
@@ -181,6 +185,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
     command:
       | "createProject"
       | "importThreads"
+      | "importT3CodeSetup"
       | "refreshProviders"
       | "mutateProviderInstance"
       | "openTerminal"
@@ -354,6 +359,10 @@ function setup() {
   state.importThreads
     .mockReset()
     .mockResolvedValue(AsyncResult.success({ importedCount: 1, skippedCount: 0 }));
+  state.t3CodeSetup = Atom.make(AsyncResult.success({ found: false, agents: [] })).pipe(
+    Atom.keepAlive,
+  );
+  state.importT3CodeSetup.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.refreshProviders.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.completeOnboarding.mockReset().mockResolvedValue(undefined);
@@ -400,6 +409,22 @@ it("reads no agent history until Find my projects is pressed, which can also all
     },
   });
   await vi.waitFor(() => button("Import 2 projects and start"));
+});
+
+it("brings in the T3 Code setup, then finds projects without another press", async () => {
+  using _now = setup();
+  const found = { instanceId: "work", driver: "claudeAgent" };
+  appAtomRegistry.set(
+    state.t3CodeSetup as Atom.Writable<unknown>,
+    AsyncResult.success({ found: true, agents: [found] }),
+  );
+  await using _screen = await mountWelcome({ findProjects: false });
+  expect(state.scan).not.toHaveBeenCalled();
+
+  await click("Bring it in");
+  expect(state.importT3CodeSetup).toHaveBeenCalledWith({ environmentId: primaryId, input: {} });
+  await vi.waitFor(() => button("Import 2 projects and start"));
+  expect(pageText()).toContain("Brought in");
 });
 
 it("completes accepted imports when permission is revoked after the final server write", async () => {

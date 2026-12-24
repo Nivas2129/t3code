@@ -6,6 +6,8 @@ import * as NodeZlib from "node:zlib";
 import {
   AgentSessionImportSource,
   AgentSessionScanError,
+  type AgentSessionProjectSource,
+  type AgentSessionSource,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
@@ -52,6 +54,7 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { piHome, resolvePiSessionsDir } from "@t3tools/provider-pi/server/usage";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import * as T3CodeHome from "./T3CodeHome.ts";
 import { parseGitfileTarget } from "./worktreeContainer.ts";
 import {
   createTranscriptJsonReader,
@@ -93,7 +96,8 @@ const MAX_METADATA_BYTES_PER_SOURCE = 64 * 1024 * 1024;
 const MAX_METADATA_OPERATIONS_PER_SOURCE = MAX_TRANSCRIPTS_PER_SOURCE * 4;
 const MAX_METADATA_RECORDS_PER_SOURCE = 100_000;
 const MAX_METADATA_RECORDS_PER_TRANSCRIPT = 1_000;
-const RECENT_THREAD_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** Only what someone is working on now comes along; the rest stays where it is. */
+const RECENT_THREAD_WINDOW_MS = 24 * 60 * 60 * 1000;
 // Screenshot-heavy transcripts can reach GiB; select fields while streaming to avoid allocating payloads.
 const MAX_IMPORTED_TRANSCRIPT_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_IMPORTED_MESSAGES = 200;
@@ -285,10 +289,16 @@ export class AgentSessionScanner extends Context.Service<
       workspaceRoot: string,
       completedSources?: ReadonlyArray<AgentSessionImportSource>,
     ) => Stream.Stream<AgentSessionRecentThread, AgentSessionScanError>;
+    /** T3 Code's own recent chats in that project, read from its data on this computer. */
+    readonly recentT3Threads: (workspaceRoot: string) => Effect.Effect<
+      {
+        readonly databasePath: string;
+        readonly threads: ReadonlyArray<T3CodeHome.RecentThread>;
+      },
+      AgentSessionScanError
+    >;
   }
 >()("t3/project/AgentSessionScanner") {}
-
-type AgentSessionSource = AgentSessionProjectCandidate["sources"][number];
 
 interface RawCandidate {
   readonly cwd: string;
@@ -2201,7 +2211,26 @@ export const make = Effect.gen(function* () {
     return bySource;
   });
 
+  const context = yield* Effect.context<
+    FileSystem.FileSystem | Path.Path | ServerConfig.ServerConfig
+  >();
+  const t3Location = yield* T3CodeHome.Location;
+  const readT3History = DateTime.now.pipe(
+    Effect.flatMap((now) =>
+      T3CodeHome.history(
+        DateTime.formatIso(DateTime.subtract(now, { milliseconds: RECENT_THREAD_WINDOW_MS })),
+      ),
+    ),
+    Effect.provide(context),
+    Effect.provideService(HostProcess.HomeDirectory, homeDir),
+    Effect.provideService(T3CodeHome.Location, t3Location),
+  );
+
   const collectCandidates = Effect.fn("AgentSessionScanner.collectCandidates")(function* () {
+    const cutoffMs = DateTime.toEpochMillis(yield* DateTime.now) - RECENT_THREAD_WINDOW_MS;
+    const t3 = yield* readT3History;
+    // Rewound Codex chats start in rollouts that can be older than the window.
+    const codexRolloutPaths = new Map<ProviderInstanceId, Array<string>>();
     const homesBySource = yield* resolveHomes();
     const runtimeRows = yield* runtimes
       .list()
@@ -2267,7 +2296,20 @@ export const make = Effect.gen(function* () {
       }
       for (const result of discovered) {
         truncated ||= result.truncated;
-        transcriptCandidates.push(...result.transcripts);
+        for (const transcript of result.transcripts) {
+          const { filePath, providerInstanceId } = transcript;
+          if (source === "codex") {
+            const known = codexRolloutPaths.get(providerInstanceId);
+            if (known === undefined) codexRolloutPaths.set(providerInstanceId, [filePath]);
+            else known.push(filePath);
+          }
+          if (transcript.mtimeMs < cutoffMs) continue;
+          const sessionId =
+            source === "codex" ? codexThreadId(filePath) : path.basename(filePath, ".jsonl");
+          if (sessionId !== undefined && t3.sessionIds.has(sessionId)) continue;
+          if (t3.sessionIds.has(filePath)) continue;
+          transcriptCandidates.push(transcript);
+        }
       }
 
       transcriptCandidates.sort(compareTranscriptsNewestFirst);
@@ -2298,21 +2340,45 @@ export const make = Effect.gen(function* () {
     const truncated = results.some((result) => result.truncated);
     const metadataTruncated = results.some((result) => result.metadataTruncated);
 
-    return { candidates: raw, truncated: truncated || metadataTruncated, metadataTruncated };
+    return {
+      candidates: raw,
+      truncated: truncated || metadataTruncated,
+      metadataTruncated,
+      codexRolloutPaths,
+      t3,
+    };
   });
+
+  /** A folder T3 Code has as a project counts as one the user chose. */
+  const withT3Roots = (roots: ReadonlySet<string>, t3: T3CodeHome.History) =>
+    new Set([...roots, ...t3.threads.map(({ root }) => normalizeProjectPathForComparison(root))]);
 
   let cachedCandidates: Effect.Success<ReturnType<typeof collectCandidates>> | null = null;
 
   const scan: AgentSessionScanner["Service"]["scan"] = Effect.gen(function* () {
-    const { projects: importedProjects, roots: explicitRoots } = yield* listProjects();
+    const { projects: importedProjects, roots } = yield* listProjects();
     cachedCandidates = yield* collectCandidates();
-    const { candidates: raw, truncated } = cachedCandidates;
+    const { candidates: agentCandidates, truncated, t3 } = cachedCandidates;
+    const explicitRoots = withT3Roots(roots, t3);
+    const raw: ReadonlyArray<
+      Pick<RawCandidate, "cwd" | "threadCount" | "lastActiveAtMs"> & {
+        readonly source: AgentSessionProjectSource;
+      }
+    > = [
+      ...t3.threads.map(({ root, activeAt }) => ({
+        cwd: root,
+        source: "t3code" as const,
+        threadCount: 1,
+        lastActiveAtMs: Date.parse(activeAt),
+      })),
+      ...agentCandidates,
+    ];
 
     const merged = new Map<
       string,
       {
         path: string;
-        sources: Array<AgentSessionSource>;
+        sources: Array<AgentSessionProjectSource>;
         threadCount: number;
         lastActiveAtMs: number | null;
         git: AgentSessionProjectGit | null;
@@ -2550,11 +2616,7 @@ export const make = Effect.gen(function* () {
       let paths = codexRolloutPaths.get(providerInstanceId);
       if (paths === undefined) {
         paths = indexCodexRollouts(
-          candidates.flatMap((candidate) =>
-            candidate.source === "codex" && candidate.providerInstanceId === providerInstanceId
-              ? candidate.transcripts.map((transcript) => transcript.filePath)
-              : [],
-          ),
+          cachedCandidates?.codexRolloutPaths.get(providerInstanceId) ?? [],
         );
         codexRolloutPaths.set(providerInstanceId, paths);
       }
@@ -2771,7 +2833,27 @@ export const make = Effect.gen(function* () {
     completedSources = [],
   ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources));
 
-  return AgentSessionScanner.of({ scan, recentThreads });
+  const recentT3Threads: AgentSessionScanner["Service"]["recentT3Threads"] = Effect.fn(
+    "AgentSessionScanner.recentT3Threads",
+  )(function* (workspaceRoot) {
+    const t3 = yield* readT3History;
+    const rootIdentity = yield* directoryIdentity(
+      path.resolve(expandHomePath(workspaceRoot, homeDir)),
+    );
+    const { roots } = yield* listProjects();
+    const directoryProjects = yield* resolveDirectoryProjects(
+      t3.threads.map(({ root }) => path.resolve(root)),
+      withT3Roots(roots, t3),
+    );
+    return {
+      databasePath: t3.databasePath,
+      threads: t3.threads.filter(
+        ({ root }) => directoryProjects.get(path.resolve(root))?.key === rootIdentity,
+      ),
+    };
+  });
+
+  return AgentSessionScanner.of({ scan, recentThreads, recentT3Threads });
 });
 
 export const layer = Layer.effect(AgentSessionScanner, make).pipe(
