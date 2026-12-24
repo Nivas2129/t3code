@@ -38,9 +38,10 @@ export function useEnsureStaffThread() {
   return async ({
     environmentId,
     projectId,
-    chiefId = active?.id,
+    chiefId: named,
     existing,
   }: StaffTarget): Promise<ThreadId | null> => {
+    const chiefId = named ?? active?.id;
     if (existing !== undefined) return existing;
     const config = serverConfigs.get(environmentId);
     const modelSelection = config

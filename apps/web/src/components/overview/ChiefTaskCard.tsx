@@ -76,8 +76,11 @@ export function ChiefTaskCard(props: {
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
   const done = async () => {
+    if (busy) return;
     setBusy(true);
-    await clear(threadRef.environmentId, card);
+    // The chief may have been waiting for this to go on.
+    if (card.needs !== "action" || (await send(threadRef, `About "${card.title}": done.`)))
+      await clear(threadRef.environmentId, card);
     setBusy(false);
   };
   const answer = async (words: string) => {
@@ -87,14 +90,19 @@ export function ChiefTaskCard(props: {
     await clear(threadRef.environmentId, card);
     return true;
   };
-  const main = card.replies.length > 0 ? "replies" : card.needs === "answer" ? "reply" : "done";
+  const replies = card.needs === "answer" ? card.replies : [];
+  // The project stands right below, and models name it anyway.
+  const name = `${project?.title}: `;
+  const title = card.title.startsWith(name)
+    ? card.title.charAt(name.length).toUpperCase() + card.title.slice(name.length + 1)
+    : card.title;
   const replyButton = (
     <Button
       size="sm-pill"
-      variant={main === "reply" ? "default" : "outline"}
+      variant={card.needs === "answer" && replies.length === 0 ? "default" : "outline"}
       onClick={() => setWriting(true)}
     >
-      {main === "reply" ? (
+      {card.needs === "answer" ? (
         <T context="verb, reply to an agent's question">Answer</T>
       ) : (
         <T context="verb, answer a message">Reply</T>
@@ -109,10 +117,10 @@ export function ChiefTaskCard(props: {
       since={card.createdAt}
       title={
         openSource === undefined ? (
-          <span className={taskCardTitle}>{card.title}</span>
+          <span className={taskCardTitle}>{title}</span>
         ) : (
           <button type="button" className={taskCardTitle} onClick={openSource}>
-            {card.title}
+            {title}
             <TaskCardArrow />
           </button>
         )
@@ -128,9 +136,9 @@ export function ChiefTaskCard(props: {
           />
         ) : (
           <div className="flex flex-wrap items-center gap-1.5">
-            {card.replies.length === 0 ? null : (
+            {replies.length === 0 ? null : (
               <ReplyChips
-                replies={card.replies.map((text) => ({ text }))}
+                replies={replies.map((text) => ({ text }))}
                 threadTitle={card.title}
                 onSend={(words) => void answer(words)}
               />
@@ -138,12 +146,15 @@ export function ChiefTaskCard(props: {
             {card.needs === "answer" ? replyButton : null}
             <Button
               size="sm-pill"
-              variant={main === "done" ? "default" : "outline"}
-              disabled={busy}
+              variant={card.needs === "answer" ? "ghost-muted" : "default"}
+              // Not `disabled`, which would drop the keyboard's place in the stack.
+              aria-disabled={busy}
               onClick={() => void done()}
             >
-              <CheckIcon />
-              {card.needs === null ? (
+              {card.needs === "answer" ? null : <CheckIcon />}
+              {card.needs === "answer" ? (
+                <T context="button, take a question away without an answer">Dismiss</T>
+              ) : card.needs === null ? (
                 <T context="button, the user has seen a result">Got it</T>
               ) : (
                 <T context="button, the user has done what a task needed">Done</T>

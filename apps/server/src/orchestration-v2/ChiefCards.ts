@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { forkParked } from "../serverActivation.ts";
-import { cardFromReply } from "./cardFromReply.ts";
+import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 export type NewChiefCard = Pick<
@@ -152,27 +152,40 @@ const make = Effect.gen(function* () {
       yield* sql`UPDATE chief_cards SET message_id = ${reply.id} WHERE run_id = ${runId}`;
       return yield* changed;
     }
-    // Only what came in while the user may be elsewhere: they read the answer to their own words.
     const heard = yield* sql<{ readonly id: string; readonly by: string }>`
       SELECT message_id AS "id", json_extract(payload_json, '$.createdBy') AS "by"
       FROM orchestration_v2_projection_messages
       WHERE run_id = ${runId} AND thread_id = ${threadId} AND role = 'user'
     `;
-    const report =
-      heard.length > 0 &&
-      heard.every(({ id, by }) => by === "agent" && !id.startsWith(ALLY_CHIEF_MESSAGE_PREFIX));
-    const words = report && reply !== undefined ? cardFromReply(reply.text) : null;
+    if (heard.some(({ by }) => by === "user")) {
+      // They have written since a question was left in the chat, which is where one answers that.
+      yield* sql`
+        DELETE FROM chief_cards
+        WHERE thread_id = ${threadId} AND needs = 'answer' AND task = substr(run_id, -60)
+      `;
+      yield* changed;
+    }
+    if (
+      reply === undefined ||
+      heard.length === 0 ||
+      heard.some(({ id }) => id.startsWith(ALLY_CHIEF_MESSAGE_PREFIX))
+    )
+      return;
+    const question = questionFromReply(reply.text);
+    // Only what came in while the user may be elsewhere: they read the answer to their own words.
+    const news = heard.every(({ by }) => by === "agent") ? cardFromReply(reply.text) : null;
+    const words = question ?? news;
     if (words === null) return;
     yield* put({
       ...words,
       threadId,
       runId,
       task: runId.slice(-60),
-      needs: null,
+      needs: question === null ? null : "answer",
       projectId: null,
       replies: [],
     });
-    yield* sql`UPDATE chief_cards SET message_id = ${reply!.id} WHERE run_id = ${runId}`;
+    yield* sql`UPDATE chief_cards SET message_id = ${reply.id} WHERE run_id = ${runId}`;
     yield* changed;
   }, Effect.mapError(storageError));
 

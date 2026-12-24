@@ -27,8 +27,15 @@ export interface StackedCard extends StackEntry {
 
 const EDGES = 2;
 
+/** In full, as Tailwind finds class names by reading the source. */
+const WAY_OUT = {
+  off: "task-card-out-off",
+  back: "task-card-out-back",
+  fold: "task-card-out-fold",
+};
+
 /** The card on its way out, as a picture: what it was about is already dealt with. */
-function playOut(card: HTMLElement, stage: HTMLElement, how: () => "off" | "back" | "fold") {
+function playOut(card: HTMLElement, stage: HTMLElement, how: () => keyof typeof WAY_OUT) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const from = card.getBoundingClientRect();
   const below = stage.getBoundingClientRect().bottom - from.bottom;
@@ -37,7 +44,7 @@ function playOut(card: HTMLElement, stage: HTMLElement, how: () => "off" | "back
     // Still there: React only let go of it for a moment.
     if (card.isConnected || !stage.isConnected) return;
     const layer = document.createElement("div");
-    layer.className = `task-card-out task-card-out-${how()}`;
+    layer.className = `task-card-out ${WAY_OUT[how()]}`;
     layer.style.bottom = `${below}px`;
     layer.append(picture);
     layer.addEventListener("animationend", (event) => {

@@ -189,7 +189,7 @@ function Answered(props: { readonly answer: Answer; readonly onDone: () => void 
         if (event.target === event.currentTarget) props.onDone();
       }}
     >
-      <div className="flex min-h-0 min-w-0 items-center gap-2 overflow-hidden px-3 text-sm leading-8">
+      <div className="flex min-h-0 min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-background/95 px-3 text-sm leading-8">
         {member ? <CrewFace member={member} lit className="m-0 size-5" /> : null}
         <span className="shrink-0 font-medium">{name}</span>
         <span className="min-w-0 truncate text-muted-foreground" dir={textDirection(words)}>
@@ -459,8 +459,16 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
         // The chief's cards belong to its own chat, where its words about them are.
         ...chiefCards
           .filter(
-            ({ threadId }) =>
-              role === "chief" && threadId === here?.id && here.environmentId === primary,
+            ({ threadId, needs, projectId }) =>
+              role === "chief" &&
+              threadId === here?.id &&
+              here.environmentId === primary &&
+              // A result its lead has a question about comes back once that is answered.
+              (needs !== null ||
+                !asks.some(
+                  ({ thread }) =>
+                    thread.source.staffRole === "lead" && thread.projectId === projectId,
+                )),
           )
           .map((card): StackedCard => {
             const member =

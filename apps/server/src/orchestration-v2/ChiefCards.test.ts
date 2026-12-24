@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { cardFromReply } from "./cardFromReply.ts";
+import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
 import * as ChiefCards from "./ChiefCards.ts";
 
 const layerTest = ChiefCards.layerStore.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
@@ -103,6 +103,42 @@ it.effect("makes a card for a report the chief made none for, and for nothing el
     });
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("keeps a question the chief left in the chat until the user writes again", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const ask = (id: string, text: string) =>
+      Effect.gen(function* () {
+        yield* say(id, `${id}-1`, "user", { text: "Hi", createdBy: "user" });
+        yield* say(id, `${id}-2`, "assistant", { text });
+        yield* cards.finish({ threadId, runId: RunId.make(id) });
+      });
+    yield* cards.put(card);
+    yield* ask("first", "Noted: green.\n\nNot applied yet. Shall the lead do it? Say so.");
+    const { cards: open } = yield* cards.list;
+    assert.deepInclude(
+      open.find(({ task }) => task !== card.task),
+      {
+        title: "Shall the lead do it?",
+        line: "Not applied yet.",
+        needs: "answer",
+      },
+    );
+    yield* ask("second", "The lead has it.");
+    assert.deepEqual(
+      (yield* cards.list).cards.map(({ task }) => task),
+      [card.task],
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it("finds a question only at the end", () => {
+  assert.equal(questionFromReply("Which **branch**?")?.title, "Which branch?");
+  assert.isNull(
+    questionFromReply("Why did it fail? The key was old, so I had it replaced for good."),
+  );
+  assert.isNull(questionFromReply("See https://a.b/c?d=1 for the rest."));
+});
 
 it("reads a card out of a reply", () => {
   assert.deepEqual(

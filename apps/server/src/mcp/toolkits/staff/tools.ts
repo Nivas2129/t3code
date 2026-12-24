@@ -87,7 +87,9 @@ const CardTool = Tool.make("t3_card", {
       Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(60))).check(
         Schema.isMaxLength(CHIEF_CARD_REPLY_LIMIT),
       ),
-    ).annotate({ description: "Answers they would likely give, sent to you as typed." }),
+    ).annotate({
+      description: "For `needs_answer`: answers they would likely give, sent to you as typed.",
+    }),
   }),
   success: Schema.Struct({
     /** Every card the user still has from this chief. */

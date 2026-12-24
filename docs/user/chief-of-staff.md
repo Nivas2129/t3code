@@ -4,6 +4,17 @@ You talk to one thread, the Chief of Staff. It passes work to a lead per project
 
 When the chief or a lead has a long conversation and hears nothing for over an hour, its next turn starts a fresh session with the recent messages instead of reading everything again. The thread keeps its full history, and threads that were running when the app quit still report back.
 
+## Cards above the text box
+
+You don't have to read the whole chat to keep up. Whatever waits for you lies above the text box as a stack of cards, brought by the character who leads the project: first what only you can decide or do, then new results, the longest waiting on top. The top card stays until you have dealt with it.
+
+- **Done** tells the chief you did your part. **Got it** and **Dismiss** take a card away. **Reply** and **Answer** send your words to whoever asked.
+- **Later** puts a card behind the others. Choose a face behind the stack to bring its card to the front.
+- The arrow in the corner folds the stack away until something new turns up.
+- Choose a title to go to the message behind it. The chat keeps everything.
+
+The number next to **Chief of Staff** in the sidebar says how many of its cards need you. Cards are not in the mobile app yet.
+
 ## Work and personal apart
 
 With one Chief of Staff, everything goes through one chat. To split it, choose **Add another Chief of Staff** on the Overview or in the command palette. Each has its own chat, projects, and account and model.

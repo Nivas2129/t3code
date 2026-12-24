@@ -26,3 +26,19 @@ export function cardFromReply(reply: string): { title: string; line: string } | 
     ? { title: cut(opening, TITLE_LENGTH), line: cut(text, LINE_LENGTH) }
     : { title: opening.replace(/[.:]$/, ""), line: cut(rest, LINE_LENGTH) };
 }
+
+/** The question a chief left at the end of a reply, where a busy reader misses it. */
+export function questionFromReply(reply: string): { title: string; line: string } | null {
+  const paragraphs = reply
+    .split(/\n\s*\n/)
+    .map(plain)
+    .filter((paragraph) => paragraph !== "");
+  // At most a short "Say so." may follow it.
+  const [, before = "", question] =
+    /^(.*?[.!?:]\s+)?([^.!?]+\?)(?:\s+[^?]{0,40})?$/s.exec(paragraphs.at(-1) ?? "") ?? [];
+  if (question === undefined) return null;
+  const context = cut(before.trim() || (paragraphs.length > 1 ? paragraphs[0]! : ""), LINE_LENGTH);
+  return question.length > TITLE_LENGTH
+    ? { title: cut(question, TITLE_LENGTH), line: cut(question, LINE_LENGTH) }
+    : { title: question, line: context };
+}
