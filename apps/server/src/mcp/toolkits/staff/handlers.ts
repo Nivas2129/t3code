@@ -7,9 +7,11 @@ import * as Option from "effect/Option";
 import * as Allies from "../../../ally/Allies.ts";
 import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
+import { pullRequestBaseWords } from "../../../orchestration-v2/afterWork.ts";
 import { assignmentRoute } from "../../../orchestration-v2/assignmentRoute.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -54,9 +56,20 @@ const handlers = {
               new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
           ),
         );
+      // The lead reads its standing rule only once work has ended, when a pull request may be open.
+      const base =
+        route.chiefId === undefined
+          ? yield* ServerSettings.ServerSettingsService.pipe(
+              Effect.flatMap((service) => service.getSettings),
+              Effect.map(({ projectAfterWork }) =>
+                pullRequestBaseWords(projectAfterWork[input.projectId]),
+              ),
+              Effect.orElseSucceed(() => ""),
+            )
+          : "";
       return yield* orchestrator.sendToThread(scope, {
         threadId: target.threadId,
-        message: route.message,
+        message: `${route.message}${base}`,
         // A turn of its own, so it does not land in the middle of the other chief's work.
         ...(route.chiefId === undefined ? {} : { mode: "queue" as const }),
         clientRequestId: input.clientRequestId,
@@ -131,6 +144,7 @@ const handlers = {
                     : null,
               projectId: input.projectId ?? null,
               replies: input.replies ?? [],
+              pullRequest: input.pullRequest ?? null,
             })
       ).pipe(Effect.mapError(unavailable));
       const { cards: open } = yield* cards.list.pipe(Effect.mapError(unavailable));

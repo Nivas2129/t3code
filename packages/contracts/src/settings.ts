@@ -1553,6 +1553,8 @@ export const AFTER_WORK_STOPS = ["report", "commit", "push", "pull-request"] as 
 export const AfterWork = Schema.Struct({
   review: Schema.Boolean,
   upTo: Schema.Literals(AFTER_WORK_STOPS),
+  /** The branch pull requests go into. Absent: whoever opens one decides. */
+  base: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
 });
 export type AfterWork = typeof AfterWork.Type;
 const ProjectAfterWork = Schema.Record(ProjectId, AfterWork);

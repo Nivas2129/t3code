@@ -17,12 +17,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { forkParked } from "../serverActivation.ts";
 import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
+import { readHandOvers } from "./HandOvers.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 export type NewChiefCard = Pick<
   ChiefCard,
   "threadId" | "task" | "title" | "line" | "needs" | "projectId" | "replies" | "runId"
->;
+> &
+  Partial<Pick<ChiefCard, "pullRequest">>;
 
 /** What the chiefs put above the user's composer. */
 export class ChiefCards extends Context.Service<
@@ -45,6 +47,8 @@ export class ChiefCards extends Context.Service<
       readonly threadId: ThreadId;
       readonly runId: RunId;
     }) => Effect.Effect<void, ChiefCardError>;
+    /** A chief or a lead took a step, so what was passed on may stand differently. */
+    readonly moved: Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/ChiefCards") {}
 
@@ -80,42 +84,59 @@ const make = Effect.gen(function* () {
       message_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
+      pull_request TEXT,
       PRIMARY KEY (thread_id, task)
     )
   `;
+  // The table came before this column.
+  const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(chief_cards)`;
+  if (!columns.some(({ name }) => name === "pull_request"))
+    yield* sql`ALTER TABLE chief_cards ADD COLUMN pull_request TEXT`;
 
   const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
-  const list = sql<Row>`
-    SELECT thread_id AS "threadId", task, title, line, needs,
+  const readCards = sql<Row>`
+    SELECT thread_id AS "threadId", task, title, line, needs, pull_request AS "pullRequest",
       project_id AS "projectId", replies, run_id AS "runId", message_id AS "messageId",
       created_at AS "createdAt", updated_at AS "updatedAt"
     FROM chief_cards ORDER BY created_at, task
   `.pipe(
-    Effect.map((rows): ChiefCardList => ({
-      cards: rows.map((row) => ({
+    Effect.map((rows) =>
+      rows.map((row): ChiefCard => ({
         ...row,
         replies: decodeReplies(row.replies),
         projectId: row.projectId === null ? null : ProjectId.make(row.projectId),
         messageId: row.messageId === null ? null : MessageId.make(row.messageId),
       })),
-    })),
-    Effect.mapError(storageError),
+    ),
   );
+  const list = Effect.all({
+    cards: readCards,
+    // Only how things go: the cards must not be lost with it.
+    handOvers: readHandOvers.pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not follow what was passed on", { cause }).pipe(Effect.as([])),
+      ),
+    ),
+  }).pipe(Effect.mapError(storageError));
 
   const put: ChiefCards["Service"]["put"] = Effect.fn("ChiefCards.put")(function* (card) {
     const at = yield* now;
     yield* sql`
       INSERT INTO chief_cards (
-        thread_id, task, title, line, needs, project_id, replies, run_id, created_at, updated_at
+        thread_id, task, title, line, needs, project_id, replies, run_id, pull_request,
+        created_at, updated_at
       ) VALUES (
         ${card.threadId}, ${card.task}, ${card.title}, ${card.line}, ${card.needs},
-        ${card.projectId}, ${encodeReplies(card.replies)}, ${card.runId}, ${at}, ${at}
+        ${card.projectId}, ${encodeReplies(card.replies)}, ${card.runId},
+        ${card.pullRequest ?? null}, ${at}, ${at}
       )
       ON CONFLICT (thread_id, task) DO UPDATE SET
         title = excluded.title, line = excluded.line, needs = excluded.needs,
         project_id = COALESCE(excluded.project_id, project_id), replies = excluded.replies,
+        pull_request = COALESCE(excluded.pull_request, pull_request),
         run_id = excluded.run_id, message_id = NULL, updated_at = excluded.updated_at
     `;
     spoken.add(card.runId);
@@ -129,6 +150,14 @@ const make = Effect.gen(function* () {
   }, Effect.mapError(storageError));
 
   const clear: ChiefCards["Service"]["clear"] = Effect.fn("ChiefCards.clear")(function* (input) {
+    if (input.merged === true) {
+      yield* sql`
+        UPDATE chief_cards SET needs = NULL, replies = '[]', updated_at = ${yield* now}
+        WHERE thread_id = ${input.threadId} AND task = ${input.task}
+          AND updated_at = ${input.updatedAt}
+      `;
+      return yield* changed;
+    }
     yield* sql`
       DELETE FROM chief_cards WHERE thread_id = ${input.threadId} AND task = ${input.task}
         AND updated_at = ${input.updatedAt}
@@ -205,6 +234,7 @@ const make = Effect.gen(function* () {
     settle,
     clear,
     finish,
+    moved: changed,
   });
 });
 
@@ -217,13 +247,14 @@ const layerFinisher = Layer.effectDiscard(
     const threads = yield* ThreadManagementService.ThreadManagementService;
     yield* forkParked(
       Stream.runForEach(threads.streamReactorEvents("lifecycle"), (event) =>
-        event.type === "run.updated" && event.payload.status === "completed"
+        event.type === "run.updated"
           ? threads.getThreadShell(event.threadId).pipe(
-              Effect.flatMap((thread) =>
-                thread?.staffRole === "chief"
+              Effect.flatMap((thread) => {
+                if (thread?.staffRole === undefined) return Effect.void;
+                return thread.staffRole === "chief" && event.payload.status === "completed"
                   ? cards.finish({ threadId: event.threadId, runId: event.payload.id })
-                  : Effect.void,
-              ),
+                  : cards.moved;
+              }),
               Effect.catch((cause) => Effect.logWarning("Could not finish a card", { cause })),
             )
           : Effect.void,

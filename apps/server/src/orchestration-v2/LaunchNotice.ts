@@ -6,7 +6,12 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2RunStatus } from "@t3tools/contracts/orchestrationV2";
+import {
+  type OrchestrationV2RunStatus,
+  type OrchestrationV2TurnItem,
+  REQUEST_STOPPED_BY_USER_REASON,
+} from "@t3tools/contracts/orchestrationV2";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -46,6 +51,10 @@ export const awaitLaunch = Effect.fn("LaunchNotice.await")(function* (launched: 
   return run == null ? undefined : runOutcome(run);
 });
 
+/** Whether the user stopped the whole request a run was for. Nobody has to hear about it then. */
+export const stoppedWithItsRequest = (item: OrchestrationV2TurnItem | null) =>
+  item?.type === "run_interrupt_request" && item.message === REQUEST_STOPPED_BY_USER_REASON;
+
 /** Tells the caller once that its launch ended. Stable ids make a second notice a replay. */
 export const sendLaunchNotice = Effect.fn("LaunchNotice.send")(function* (
   launched: Launched,
@@ -57,6 +66,18 @@ export const sendLaunchNotice = Effect.fn("LaunchNotice.send")(function* (
   // An archived or deleted caller is not woken.
   if (caller === null || caller.deletedAt !== null || caller.archivedAt !== null) return;
   const stopped = status === "cancelled" || status === "interrupted";
+  if (stopped && caller.staffRole !== undefined && environmentId === undefined) {
+    const request = yield* threads
+      .getTurnItem({
+        threadId: launched.threadId,
+        itemId: IdAllocator.derive.runSignalTurnItem({
+          runId: launched.runId,
+          signal: "interrupt-request",
+        }),
+      })
+      .pipe(Effect.orElseSucceed(() => ({ item: null })));
+    if (stoppedWithItsRequest(request.item)) return;
+  }
   const afterWork =
     caller.staffRole === "lead" && status === "completed"
       ? yield* ServerSettings.ServerSettingsService.pipe(

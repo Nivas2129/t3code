@@ -6,6 +6,7 @@ import { type CSSProperties, type ReactNode, useId, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
+import { Input } from "~/components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { usePrimarySettings, useUpdatePrimarySettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -38,6 +39,8 @@ export function AfterWorkTrack(props: {
   const [walking, setWalking] = useState(false);
   const rule = rules[props.projectId] ?? ASK_FIRST;
   const place = AFTER_WORK_STOPS.indexOf(rule.upTo) / (AFTER_WORK_STOPS.length - 1);
+  // Branches are named per project, so this one stays where it is.
+  const withoutBase = { review: rule.review, upTo: rule.upTo };
   const save = (next: Rule) => update({ projectAfterWork: { ...rules, [props.projectId]: next } });
   const others = projects.filter(
     ({ id, environmentId, isScratch }) =>
@@ -115,6 +118,29 @@ export function AfterWorkTrack(props: {
         />
         <T>Have someone else review it first</T>
       </label>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <span className="shrink-0">
+          <T>Pull requests go into</T>
+        </span>
+        <Input
+          key={rule.base ?? ""}
+          size="sm"
+          className="min-w-0 flex-1"
+          defaultValue={rule.base ?? ""}
+          placeholder={gt`any branch`}
+          maxLength={200}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          onBlur={(event) => {
+            const base = event.currentTarget.value.trim();
+            if (base !== (rule.base ?? "")) save({ ...withoutBase, ...(base ? { base } : {}) });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
       {others.length > 0 ? (
         <div className="mt-2 -ms-2">
           <Button
@@ -124,7 +150,9 @@ export function AfterWorkTrack(props: {
               update({
                 projectAfterWork: {
                   ...rules,
-                  ...Object.fromEntries(others.map(({ id }) => [id, rule])),
+                  ...Object.fromEntries(
+                    others.map(({ id }) => [id, { ...rules[id], ...withoutBase }]),
+                  ),
                 },
               })
             }

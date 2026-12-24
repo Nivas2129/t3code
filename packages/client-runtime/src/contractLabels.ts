@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts/managedPolicy";
 import {
   RUN_STOPPED_BY_PROVIDER_REASON,
+  REQUEST_STOPPED_BY_USER_REASON,
   RUN_STOPPED_BY_USER_REASON,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectCloneSnapshot, ProjectCloneStage } from "@t3tools/contracts/projectClone";
@@ -42,6 +43,7 @@ export function worktreeSetupStageLabel(id: WorktreeSetupStageId, resolve: M = m
 // Other stop reasons are an agent's own words and show as written.
 const RUN_STOP_REASON_LABELS: Readonly<Record<string, string>> = {
   [RUN_STOPPED_BY_USER_REASON]: msg("Stopped by user"),
+  [REQUEST_STOPPED_BY_USER_REASON]: msg("Request stopped by user"),
   [RUN_STOPPED_BY_PROVIDER_REASON]: msg("Stopped by the provider"),
 };
 

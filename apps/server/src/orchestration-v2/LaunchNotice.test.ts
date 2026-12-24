@@ -1,10 +1,15 @@
 import { expect, it } from "@effect/vitest";
+import {
+  type OrchestrationV2TurnItem,
+  REQUEST_STOPPED_BY_USER_REASON,
+  RUN_STOPPED_BY_USER_REASON,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { readOwedNotices } from "./LaunchNotice.ts";
+import { readOwedNotices, stoppedWithItsRequest } from "./LaunchNotice.ts";
 
 it.layer(SqlitePersistence.layerMemory)("LaunchNotice", (it) => {
   it.effect("finds after a restart what staff started and never heard back about", () =>
@@ -58,4 +63,12 @@ it.layer(SqlitePersistence.layerMemory)("LaunchNotice", (it) => {
       ]);
     }),
   );
+});
+
+it("tells a dropped request from a run the user only stopped", () => {
+  const stop = (message: string) =>
+    stoppedWithItsRequest({ type: "run_interrupt_request", message } as OrchestrationV2TurnItem);
+  expect(stop(REQUEST_STOPPED_BY_USER_REASON)).toBe(true);
+  expect(stop(RUN_STOPPED_BY_USER_REASON)).toBe(false);
+  expect(stoppedWithItsRequest(null)).toBe(false);
 });

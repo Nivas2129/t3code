@@ -67,6 +67,17 @@ it.effect("does not clear a card the user has not seen", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("keeps a card whose pull request the user merged, as news", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const pullRequest = "https://github.com/a/b/pull/1";
+    yield* cards.put({ ...card, pullRequest });
+    const [open] = (yield* cards.list).cards;
+    yield* cards.clear({ ...open!, merged: true });
+    assert.deepInclude((yield* cards.list).cards[0], { needs: null, replies: [], pullRequest });
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("makes a card for a report the chief made none for, and for nothing else", () =>
   Effect.gen(function* () {
     const cards = yield* ChiefCards.ChiefCards;

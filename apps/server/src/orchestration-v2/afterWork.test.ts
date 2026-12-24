@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { afterWorkWords } from "./afterWork.ts";
+import { afterWorkWords, pullRequestBaseWords } from "./afterWork.ts";
 
 it("gives a lead the go-ahead only as far as the user set it", () => {
   expect(afterWorkWords(undefined)).toBe("");
@@ -12,4 +12,8 @@ it("gives a lead the go-ahead only as far as the user set it", () => {
   expect(afterWorkWords({ review: true, upTo: "pull-request" })).toMatch(
     /review it.*commit it, then push its branch, then open a pull request, then report/,
   );
+  const based = { review: false, upTo: "pull-request", base: "main" } as const;
+  expect(afterWorkWords(based)).toContain("open a pull request into `main`, then report");
+  expect(pullRequestBaseWords(based)).toContain("go into `main` unless");
+  expect(pullRequestBaseWords({ review: true, upTo: "report" })).toBe("");
 });

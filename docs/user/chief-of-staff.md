@@ -9,11 +9,18 @@ When the chief or a lead has a long conversation and hears nothing for over an h
 You don't have to read the whole chat to keep up. Whatever waits for you lies above the text box as a stack of cards, brought by the character who leads the project: first what only you can decide or do, then new results, the longest waiting on top. The top card stays until you have dealt with it.
 
 - **Done** tells the chief you did your part. **Got it** and **Dismiss** take a card away. **Reply** and **Answer** send your words to whoever asked.
+- A card whose next step is a merge shows the pull request's checks and the branch it goes into. **Merge** asks once more before it merges. The card then stays until you choose **It's live**.
 - **Later** puts a card behind the others. Choose a face behind the stack to bring its card to the front.
 - The arrow in the corner folds the stack away until something new turns up.
 - Choose a title to go to the message behind it. The chat keeps everything.
 
 The number next to **Chief of Staff** in the sidebar says how many of its cards need you. Cards are not in the mobile app yet.
+
+## Follow what you asked for
+
+Under the chief's reply, a line for each project it passed your message to says how that stands: working and on what, needs you, or done. Choose it to open the thread. **Stop** ends that request alone: the lead goes on with its other work, and nobody asks you about it again.
+
+Long replies show the answer first; **Show the rest** opens the details. **Say it simply** under a long reply asks for it again in short, everyday words.
 
 ## Work and personal apart
 
@@ -35,7 +42,7 @@ Remove one the same way: its chat is archived and its projects go back to the fi
 
 ## After work
 
-Choose the flag next to a project's name to say how far its lead goes when a thread finishes: report, commit, push, or open a pull request, with or without a review by a second worker first. **Do this in every project** copies the rule. What you ask for in a message wins over the rule. A lead never merges, force-pushes or pushes to the default branch unless you ask.
+Choose the flag next to a project's name to say how far its lead goes when a thread finishes: report, commit, push, or open a pull request, with or without a review by a second worker first. **Pull requests go into** names the branch, if it isn't the default one; your first merge from a card fills it in. **Do this in every project** copies the rule. What you ask for in a message wins over the rule. A lead never merges, force-pushes or pushes to the default branch unless you ask.
 
 ## Bring in another T3 Code
 

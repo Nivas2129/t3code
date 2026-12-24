@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { HandOver } from "./handOver.ts";
 import { MessageId, ProjectId, RunId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const CHIEF_CARD_REPLY_LIMIT = 3;
@@ -20,6 +21,8 @@ export const ChiefCard = Schema.Struct({
   projectId: Schema.NullOr(ProjectId),
   /** What the user would likely say to it, sent as typed. */
   replies: Schema.Array(Schema.String),
+  /** The pull request whose merge moves it on, until its change is live. */
+  pullRequest: Schema.NullOr(Schema.String),
   runId: RunId,
   /** The chief's words that belong to it. Null while it still writes them. */
   messageId: Schema.NullOr(MessageId),
@@ -30,7 +33,11 @@ export const ChiefCard = Schema.Struct({
 export type ChiefCard = typeof ChiefCard.Type;
 
 export const ChiefCardListInput = Schema.Struct({});
-export const ChiefCardList = Schema.Struct({ cards: Schema.Array(ChiefCard) });
+export const ChiefCardList = Schema.Struct({
+  cards: Schema.Array(ChiefCard),
+  /** What the chiefs passed on lately, for the chat to show how it goes. */
+  handOvers: Schema.Array(HandOver),
+});
 export type ChiefCardList = typeof ChiefCardList.Type;
 
 export const ChiefCardClearInput = Schema.Struct({
@@ -38,6 +45,8 @@ export const ChiefCardClearInput = Schema.Struct({
   task: ChiefCardTask,
   /** Of the card the user saw; one that has changed since stays. */
   updatedAt: Schema.String,
+  /** Its pull request was merged from the card, which now stays as news until the change is live. */
+  merged: Schema.optional(Schema.Boolean),
 });
 export type ChiefCardClearInput = typeof ChiefCardClearInput.Type;
 

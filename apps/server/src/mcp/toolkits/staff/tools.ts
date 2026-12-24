@@ -71,7 +71,7 @@ const OverviewTool = Tool.make("t3_overview", {
 
 const CardTool = Tool.make("t3_card", {
   description:
-    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_answer`: only their word moves it on. `needs_action`: only something they do. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card.",
+    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_answer`: only their word moves it on. `needs_action`: only something they do. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card. A merged change that people can't use yet, because it waits for a deploy or an app release, is not settled: keep it as `news` that says so.",
   parameters: Schema.Struct({
     task: ChiefCardTask.annotate({ description: "Short name of the task, kept for its life." }),
     state: Schema.Literals(["needs_answer", "needs_action", "news", "settled"]),
@@ -83,6 +83,12 @@ const CardTool = Tool.make("t3_card", {
       description: "What they need to know for it, in under 160 characters. No Markdown.",
     }),
     projectId: Schema.optional(ProjectId),
+    pullRequest: Schema.optional(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(500), Schema.isPattern(/^https?:\/\//)),
+    ).annotate({
+      description:
+        "URL, only when merging it is the next step: ready, with nothing left to settle first. The card then has a Merge button for the user and stays until the change is live, so don't also offer it in `replies`.",
+    }),
     replies: Schema.optional(
       Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(60))).check(
         Schema.isMaxLength(CHIEF_CARD_REPLY_LIMIT),
@@ -108,6 +114,6 @@ const CardTool = Tool.make("t3_card", {
   .annotate(Tool.Title, "Put a task in front of the user")
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButChiefs);
 
 export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool, CardTool);

@@ -6,7 +6,7 @@ import {
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, type RunId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   agentDelegateWorktrees,
@@ -14,9 +14,10 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
+import { create } from "zustand";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
+import { ChevronDownIcon, GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -24,18 +25,53 @@ import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
-import { isHandOverNote } from "./handOverNote";
+import { answersThreadsOnly, isHandOverNote, passedWorkOn } from "./handOverNote";
+import { replyOpening } from "./replyOpening";
+import { HandedOver } from "../overview/HandedOver";
+import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
-import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
+import {
+  readEnvironmentThreadsWithFamily,
+  readThreadShell,
+  readThreadTurnItems,
+} from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+/** Replies the user opened or folded, until the app restarts: the timeline unmounts its rows. */
+const useOpenedReplies = create<ReadonlyMap<string, boolean>>(() => new Map());
+
+/**
+ * What to show of a chief's or lead's long word on a report. It came while the user was elsewhere
+ * and a card already says the gist, so its opening will do until they want the rest.
+ */
+function useReplyOpening(row: Extract<TimelineRow, { kind: "message" }>, text: string) {
+  const ctx = use(TimelineRowCtx);
+  const { id, runId, streaming } = row.message;
+  const chosen = useOpenedReplies((opened) => opened.get(id));
+  const { threadRef } = ctx;
+  const opening =
+    streaming || threadRef === null || readThreadShell(threadRef)?.source.staffRole === undefined
+      ? null
+      : answersThreadsOnly(readThreadTurnItems(threadRef), runId)
+        ? replyOpening(text)
+        : null;
+  if (opening === null) return null;
+  // What someone looks for may stand in the hidden part.
+  const open = chosen ?? (ctx.findActive || ctx.citationRequest?.citation.messageId === id);
+  return {
+    open,
+    text: open ? text : opening,
+    toggle: () => useOpenedReplies.setState((opened) => new Map(opened).set(id, !open), true),
+  };
+}
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -54,6 +90,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     ctx.threadRef != null &&
     !row.message.streaming &&
     isHandOverNote(readThreadTurnItems(ctx.threadRef), row.message.runId, text);
+  const opening = useReplyOpening(row, messageText);
 
   return (
     <>
@@ -78,7 +115,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={opening?.text ?? messageText}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}
               renderInsights
@@ -117,6 +154,30 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             />
           </AssistantCitationSource>
         </div>
+        {opening === null ? null : (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="-ms-2 mt-0.5"
+            aria-expanded={opening.open}
+            onClick={opening.toggle}
+          >
+            <ChevronDownIcon
+              className={cn("transition-transform duration-150", opening.open && "rotate-180")}
+            />
+            {opening.open ? <T>Show less</T> : <T>Show the rest</T>}
+          </Button>
+        )}
+        {ctx.threadRef != null &&
+        row.message.runId != null &&
+        (row.showAssistantMeta || row.assistantMetaBelow) &&
+        passedWorkOn(readThreadTurnItems(ctx.threadRef), row.message.runId) ? (
+          <HandedOver
+            threadRef={ctx.threadRef}
+            runId={row.message.runId}
+            onOpenThread={ctx.onOpenThread}
+          />
+        ) : null}
         {!row.showAssistantMeta &&
         !row.assistantMetaBelow &&
         row.projectedItem?.item.status === "interrupted" ? (
@@ -263,6 +324,37 @@ export function AssistantMetaTimelineRow({
   );
 }
 
+const HARD_TO_READ_LENGTH = 500;
+/** Sent as typed, so agents read the same words in every language. */
+const SAY_IT_SIMPLY =
+  "Say your last answer again, simply: short, in everyday words, no jargon, with a small example if one helps.";
+
+/** Asks for the thread's last answer once more in plain words. */
+function SayItSimply(props: { readonly runId: RunId | null | undefined }) {
+  const ctx = use(TimelineRowCtx);
+  const { latestRunId, isWorking } = use(TimelineRowActivityCtx);
+  const send = useSendThreadMessage();
+  const [sending, setSending] = useState(false);
+  const { threadRef } = ctx;
+  if (threadRef === null || !ctx.canOperateThread || isWorking || props.runId !== latestRunId)
+    return null;
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      data-say-it-simply
+      aria-disabled={sending}
+      onClick={() => {
+        if (sending) return;
+        setSending(true);
+        void send(threadRef, SAY_IT_SIMPLY).finally(() => setSending(false));
+      }}
+    >
+      <T>Say it simply</T>
+    </Button>
+  );
+}
+
 function AssistantMessageMeta({
   className,
   projectedItem,
@@ -287,7 +379,7 @@ function AssistantMessageMeta({
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
         alwaysVisible
           ? "opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100",
+          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100 has-[[data-say-it-simply]]:opacity-100",
         className,
       )}
     >
@@ -321,6 +413,9 @@ function AssistantMessageMeta({
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
         </SharedTooltipTrigger>
       )}
+      {!message.streaming && (message.text?.length ?? 0) > HARD_TO_READ_LENGTH ? (
+        <SayItSimply runId={message.runId} />
+      ) : null}
     </div>
   );
 }

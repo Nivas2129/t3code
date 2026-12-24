@@ -759,6 +759,8 @@ export const IDLE_COMPACTION_TEXT = "/compact";
  * missing reason means a person stopped the run. Clients show these defaults translated.
  */
 export const RUN_STOPPED_BY_USER_REASON = "Stopped by user";
+/** A person dropped the whole request this run was for, so nobody is told and nobody is woken. */
+export const REQUEST_STOPPED_BY_USER_REASON = "Request stopped by user";
 export const RUN_STOPPED_BY_PROVIDER_REASON = "Stopped by the provider";
 
 interface CompactionMessageFields {

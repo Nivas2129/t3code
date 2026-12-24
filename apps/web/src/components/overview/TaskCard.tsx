@@ -104,8 +104,8 @@ export function TaskCard(props: {
         <div className="mt-1.5 max-h-64 overflow-y-auto text-sm empty:hidden [&_section]:border-0 [&_section]:p-0">
           {props.children}
         </div>
-        <footer className="mt-auto flex items-end gap-2 pt-3">
-          <div className="min-w-0 flex-1">{props.actions}</div>
+        <footer className="mt-auto flex items-end justify-end gap-2 pt-3 max-sm:flex-wrap">
+          <div className="min-w-0 flex-1 max-sm:basis-full">{props.actions}</div>
           {stack === null || stack.count < 2 ? null : (
             <Button size="sm-pill" variant="ghost-muted" onClick={stack.onLater}>
               <T context="button, look at this card after the others">Later</T>
