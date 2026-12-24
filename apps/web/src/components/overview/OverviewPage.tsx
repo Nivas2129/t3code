@@ -33,7 +33,7 @@ import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { PeopleList } from "../people/PeopleList";
 import { openAddPerson } from "../people/usePeople";
 import { Bench, stationId } from "./Bench";
-import { ChiefBar } from "./ChiefBar";
+import { ChiefBar, chiefPose } from "./ChiefBar";
 import { assignCrew, CHIEF_CREW, isSameProject, pickCrew } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { StationRow } from "./StationRow";
@@ -166,7 +166,8 @@ export function OverviewPage() {
       ))}
     </ul>
   );
-  const { needs, working, done } = counts;
+  const { working, done } = counts;
+  const needs = counts.needs + (chiefPose(chief, false) === "needs" ? 1 : 0);
   const chiefWorking = chief !== undefined && resolveThreadListRowStatus(chief) === "working";
   const headline =
     needs > 0

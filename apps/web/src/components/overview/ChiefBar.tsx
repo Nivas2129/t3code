@@ -70,7 +70,7 @@ export const PLAY_ICON = {
   "whats-next": CompassIcon,
 } satisfies Record<BuiltInPlay["id"], LucideIcon>;
 
-function chiefPose(chief: EnvironmentThreadShell | undefined, sending: boolean): CrewPose {
+export function chiefPose(chief: EnvironmentThreadShell | undefined, sending: boolean): CrewPose {
   if (sending) return "working";
   if (chief === undefined) return "idle";
   switch (resolveThreadListRowStatus(chief)) {
@@ -247,7 +247,9 @@ export function ChiefBar(props: {
     flushSync(() => setText(next));
     if (!selectSlot(next)) fieldRef.current?.setSelectionRange(next.length, next.length);
   };
-  const question = useOpenQuestion(speaker?.thread);
+  // With nobody else at the bar, the chief speaks for itself.
+  const asker = speaker === null ? chief : speaker.thread;
+  const question = useOpenQuestion(asker);
   const target =
     speaker === null
       ? { environmentId, existing: chief?.id }
@@ -288,8 +290,8 @@ export function ChiefBar(props: {
       return;
     }
     // Several questions or an approval take more than a line.
-    if (question.waiting && !question.takesWords && speaker?.thread !== undefined) {
-      void navigate({ to: "/inbox", search: { thread: speaker.thread.id } });
+    if (question.waiting && !question.takesWords && asker !== undefined) {
+      void navigate({ to: "/inbox", search: { thread: asker.id } });
       return;
     }
     setText("");
@@ -312,7 +314,13 @@ export function ChiefBar(props: {
   };
 
   const member = speaker === null ? CHIEF_CREW : speaker.member;
-  const said = plainReply(useRunReply(chief) ?? "");
+  const reply = plainReply(useRunReply(chief) ?? "");
+  const waitsFor = question.waiting ? (question.text ?? gt`Waiting for your go-ahead`) : null;
+  const said =
+    waitsFor ??
+    (chief !== undefined && resolveThreadListRowStatus(chief) === "failed"
+      ? (chief.runtime?.lastError ?? reply)
+      : reply);
   const finished = speaker?.thread?.latestRun?.completedAt != null;
   // A pasted pull request narrows the row to what can be done with it.
   const builtIn = BUILT_IN_PLAYS.filter((play) => pullRequest === null || play.takesPullRequest);
@@ -358,7 +366,7 @@ export function ChiefBar(props: {
               title={speaker?.project.title ?? gt`Chief of Staff`}
               thread={speaker === null ? chief : speaker.thread}
               cwd={speaker?.project.workspaceRoot}
-              question={question.waiting ? (question.text ?? gt`Waiting for your go-ahead`) : null}
+              question={waitsFor}
               onOpen={() => void openStaff(target)}
               onClose={close}
             />
@@ -415,7 +423,9 @@ export function ChiefBar(props: {
               }
               placeholder={
                 speaker === null
-                  ? gt`What should get done?`
+                  ? question.waiting
+                    ? gt`Answer ${{ project: gt`Chief of Staff` }}`
+                    : gt`What should get done?`
                   : question.waiting
                     ? gt`Answer ${{ project: speaker.project.title }}`
                     : gt`Tell ${{ project: speaker.project.title }} what's next`
@@ -488,13 +498,15 @@ export function ChiefBar(props: {
                   </Kbd>
                 </Button>
               </>
-            ) : speaker?.thread !== undefined && question.waiting ? (
+            ) : asker !== undefined &&
+              question.waiting &&
+              (speaker !== null || question.options.length > 0) ? (
               <div className="-m-1 min-w-0 overflow-x-auto mask-r-from-95% p-1 pe-4 scrollbar-none">
                 <ReplyChips
-                  key={speaker.thread.id}
+                  key={asker.id}
                   compact="bar"
                   replies={question.options}
-                  threadTitle={speaker.project.title}
+                  threadTitle={speaker?.project.title ?? gt`Chief of Staff`}
                   onSend={(reply) => void deliver(reply, row.current, "option")}
                 />
               </div>
