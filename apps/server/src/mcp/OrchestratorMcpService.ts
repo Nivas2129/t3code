@@ -4381,7 +4381,7 @@ const make = Effect.gen(function* () {
       const betweenStaff =
         parent?.thread.staffRole !== undefined && target.thread.staffRole !== undefined;
       if (!betweenStaff) yield* assertTargetWithinLimits(limits, target.thread, scope.client);
-      yield* assertSendableThread(target.thread, parent?.thread.id);
+      yield* assertSendableThread(target.thread, parent?.thread);
 
       const mode = input.mode ?? "auto";
       const key = yield* requestKey(input.clientRequestId);

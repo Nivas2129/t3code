@@ -1329,7 +1329,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         threadId: leadId,
         status: "queued",
       });
-      const send = (staffRole: "lead" | undefined, narrow: boolean) =>
+      const send = (staffRole: "lead" | undefined, narrow: boolean, inProject = false) =>
         Effect.gen(function* () {
           const modes: Array<string | undefined> = [];
           const chief = makeThreadProjection(chiefId, {
@@ -1340,7 +1340,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
             runs: [makeRun({ id: RunId.make("run:chief"), threadId: chiefId, status: "running" })],
           });
           const target = makeThreadProjection(leadId, {
-            thread: staffRole === undefined ? {} : { staffRole },
+            thread: {
+              ...(staffRole === undefined ? {} : { staffRole }),
+              ...(inProject ? { projectId: ProjectId.make("project:mcp-staff-other") } : {}),
+            },
           });
           const result = yield* Effect.gen(function* () {
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
@@ -1395,6 +1398,15 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
       assert.deepEqual(yield* send("lead", true), { modes: ["auto", "queue"], code: "sent" });
       assert.deepEqual(yield* send(undefined, false), {
         modes: ["auto"],
+        code: "thread_not_sendable",
+      });
+      // In a project the chief reaches the lead, never a worker: nothing is even tried.
+      assert.deepEqual(yield* send("lead", false, true), {
+        modes: ["auto", "queue"],
+        code: "sent",
+      });
+      assert.deepEqual(yield* send(undefined, false, true), {
+        modes: [],
         code: "thread_not_sendable",
       });
       assert.deepEqual(yield* send(undefined, true), {

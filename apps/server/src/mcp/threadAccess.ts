@@ -278,10 +278,16 @@ export const assertTargetWithinLimits = (
     ),
   );
 
-/** Sends refuse provider-run subagents before any dispatch or claim, so the refusal can name the parent. */
+/**
+ * Sends refuse provider-run subagents before any dispatch or claim, so the refusal can name the parent.
+ * A chief reaches a project only through its lead, which decides who does the work.
+ */
 export const assertSendableThread = (
-  target: Pick<OrchestrationV2ThreadShell, "id" | "lineage" | "creationSource">,
-  callerId: ThreadId | undefined,
+  target: Pick<
+    OrchestrationV2ThreadShell,
+    "id" | "lineage" | "creationSource" | "projectId" | "staffRole"
+  >,
+  caller: Pick<OrchestrationV2ThreadShell, "id" | "projectId" | "staffRole"> | undefined,
 ) =>
   isProviderNativeSubagentThread(target)
     ? Effect.fail(
@@ -290,11 +296,20 @@ export const assertSendableThread = (
           message: orchestratorMcpReadOnlySubagentSend({
             threadId: target.id,
             parentThreadId: target.lineage.parentThreadId,
-            callerIsParent: callerId === target.lineage.parentThreadId,
+            callerIsParent: caller?.id === target.lineage.parentThreadId,
           }),
         }),
       )
-    : Effect.void;
+    : caller?.staffRole === "chief" &&
+        target.staffRole === undefined &&
+        target.projectId !== caller.projectId
+      ? Effect.fail(
+          new OrchestratorMcpFailure({
+            code: "thread_not_sendable",
+            message: `That thread belongs to a project's lead. Give the lead the work with t3_lead_assign (projectId ${target.projectId}); a new request gets a new thread there. Add this thread's link only when the user picked it or the request corrects or finishes its own work.`,
+          }),
+        )
+      : Effect.void;
 
 /** Background subagents retain credentials until provider exit; archived threads and other instances cannot act. */
 export const isLiveCallerShell = (
