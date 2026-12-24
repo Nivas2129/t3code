@@ -34,7 +34,11 @@ Read more: [Chief of Staff](./docs/user/chief-of-staff.md) · [People](./docs/us
 
 ## Run it
 
-There is no download yet, so run it from source. You need one agent installed and signed in.
+You need one agent installed and signed in.
+
+**On a Mac with Apple silicon:** [download the app](https://github.com/Nivas2129/t3code/releases/latest), unzip it and move it to Applications. macOS blocks it the first time; choose **Open Anyway** in **System Settings › Privacy & Security**.
+
+**From source:**
 
 ```sh
 curl -fsSL https://vite.plus | bash
