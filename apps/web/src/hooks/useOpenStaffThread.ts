@@ -5,14 +5,15 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { msg, useMessages } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { resolveProjectDefaultProviderModelSelection } from "~/providerInstances";
+import { useChiefs } from "~/hooks/useChiefs";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useServerConfigs, waitForThreadShell } from "~/state/entities";
-import { readEnvironmentProviders } from "~/state/environments";
+import { readEnvironmentProviders, usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -20,6 +21,8 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 interface StaffTarget {
   readonly environmentId: EnvironmentId;
   readonly projectId?: ProjectId | undefined;
+  /** Without a project: which chief, or else the one on screen. */
+  readonly chiefId?: string | undefined;
   /** Skips the round trip when the thread is already listed. */
   readonly existing?: ThreadId | undefined;
 }
@@ -28,10 +31,16 @@ interface StaffTarget {
 export function useEnsureStaffThread() {
   const m = useMessages();
   const serverConfigs = useServerConfigs();
+  const { active } = useChiefs();
   const ensure = useOrchestrationCommand(projectEnvironment.ensureStaffThread, {
     reportFailure: false,
   });
-  return async ({ environmentId, projectId, existing }: StaffTarget): Promise<ThreadId | null> => {
+  return async ({
+    environmentId,
+    projectId,
+    chiefId = active?.id,
+    existing,
+  }: StaffTarget): Promise<ThreadId | null> => {
     if (existing !== undefined) return existing;
     const config = serverConfigs.get(environmentId);
     const modelSelection = config
@@ -44,7 +53,7 @@ export function useEnsureStaffThread() {
     const result = await ensure({
       environmentId,
       input: {
-        ...(projectId === undefined ? {} : { projectId }),
+        ...(projectId !== undefined ? { projectId } : chiefId === undefined ? {} : { chiefId }),
         ...(modelSelection === null ? {} : { modelSelection }),
       },
     });
@@ -101,5 +110,20 @@ export function useOpenStaffThread() {
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(scopeThreadRef(target.environmentId, threadId)),
     });
+  };
+}
+
+const PAGES_OF_A_CHIEF = ["/overview", "/inbox", "/live"];
+
+/** Puts another chief on screen: in its chat, or on the page that is open if each has their own. */
+export function useSwitchChief() {
+  const environmentId = usePrimaryEnvironmentId();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const { show } = useChiefs();
+  const openStaff = useOpenStaffThread();
+  return (chiefId: string) => {
+    show(chiefId);
+    if (environmentId !== null && !PAGES_OF_A_CHIEF.some((page) => pathname.startsWith(page)))
+      void openStaff({ environmentId, chiefId });
   };
 }

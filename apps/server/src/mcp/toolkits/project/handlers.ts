@@ -6,6 +6,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { chiefOfThread } from "@t3tools/contracts/settings";
 import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
@@ -230,6 +231,25 @@ const withSavedProjectSettings = Effect.gen(function* () {
 // The project is already committed, so a failed Settings read must not report the create as failed.
 const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
   Effect.orElseSucceed(() => (project: ProjectRecord) => project),
+);
+
+/** What a chief or its lead creates stays with that chief; without this the first one would get it. */
+const keepWithChief = Effect.fn("mcp.keepWithChief")(
+  function* (projectId: ProjectId) {
+    const { caller } = yield* readCaller();
+    if (caller === undefined) return;
+    const service = yield* ServerSettings.ServerSettingsService;
+    const { chiefs } = yield* service.getSettings;
+    const own = chiefOfThread(chiefs, caller);
+    if (own === undefined || own === chiefs[0]) return;
+    yield* service.updateSettings({
+      chiefs: chiefs.map((chief) =>
+        chief === own ? { ...chief, projectIds: [...chief.projectIds, projectId] } : chief,
+      ),
+    });
+    // The project exists already, so this must not report its creation as failed.
+  },
+  Effect.ignoreCause({ log: true }),
 );
 
 /**
@@ -897,6 +917,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                   }),
               ),
             );
+          yield* keepWithChief(created.projectId);
           const project = yield* projects
             .getById(created.projectId)
             .pipe(
@@ -920,6 +941,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const created = yield* projects
           .create({ ...input, workspaceRoot, commandId, projectId: ProjectId.make(commandId) })
           .pipe(Effect.mapError(projectFailure));
+        yield* keepWithChief(created.id);
         return (yield* withSavedProjectSettingsAfterCreate)(created);
       }),
     // Linked work may bring the repository it works in; an existing

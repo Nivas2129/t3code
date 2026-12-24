@@ -1,5 +1,6 @@
 import { CommandId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { Chief } from "@t3tools/contracts/settings";
 import type { OrchestrationV2StaffRole } from "@t3tools/contracts/orchestrationV2";
 import type { StaffThreadEnsureInput, StaffThreadEnsureResult } from "@t3tools/contracts/project";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -58,6 +59,7 @@ const make = Effect.gen(function* () {
     readonly staffRole: OrchestrationV2StaffRole;
     readonly projectId: ProjectId;
     readonly modelSelection: ModelSelection | undefined;
+    readonly chief?: Chief | undefined;
   }) {
     const project = yield* projects.getById(input.projectId).pipe(
       Effect.mapError(fail("Could not read the project.")),
@@ -74,7 +76,7 @@ const make = Effect.gen(function* () {
     );
     const modelSelection =
       resolveNewThreadModelSelection({
-        defaultSelection: settings.defaultModelSelection,
+        defaultSelection: input.chief?.modelSelection ?? settings.defaultModelSelection,
         fallbackSelection: settings.fallbackModelSelection,
         providers: yield* providerRegistry.getProviders,
         settings,
@@ -91,7 +93,12 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`server:staff-thread:${id}`),
         threadId,
         projectId: project.id,
-        title: input.staffRole === "chief" ? "Chief of Staff" : `${project.title} lead`,
+        title:
+          input.staffRole === "lead"
+            ? `${project.title} lead`
+            : input.chief === undefined
+              ? "Chief of Staff"
+              : `${input.chief.name} Chief of Staff`,
         titleRenamed: true,
         modelSelection,
         runtimeMode: settings.defaultRuntimeMode,
@@ -104,6 +111,17 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError(fail("Could not create the thread.")));
     return { threadId, projectId: project.id };
   });
+
+  const rememberChiefThread = Effect.fn("StaffThreads.rememberChiefThread")(
+    function* (chiefId: string, threadId: ThreadId) {
+      // Read again: the user can rename a chief while its thread is made.
+      const { chiefs } = yield* serverSettings.getSettings;
+      yield* serverSettings.updateSettings({
+        chiefs: chiefs.map((chief) => (chief.id === chiefId ? { ...chief, threadId } : chief)),
+      });
+    },
+    Effect.mapError(fail("Could not save the Chief of Staff's thread.")),
+  );
 
   const ensure: StaffThreads["Service"]["ensure"] = Effect.fn("StaffThreads.ensure")(
     function* (input) {
@@ -120,9 +138,31 @@ const make = Effect.gen(function* () {
           const { threads: active } = yield* threads
             .getShellSnapshot({ projectId })
             .pipe(Effect.mapError(fail("Could not read the project's threads.")));
-          const existing = active.find((thread) => thread.staffRole === staffRole);
+          const { chiefs } = yield* serverSettings.getSettings.pipe(
+            Effect.mapError(fail("Could not read the settings.")),
+          );
+          const chief =
+            staffRole === "lead"
+              ? undefined
+              : input.chiefId === undefined
+                ? chiefs[0]
+                : chiefs.find(({ id }) => id === input.chiefId);
+          if (staffRole === "chief" && input.chiefId !== undefined && chief === undefined)
+            return yield* new StaffThreadError({ reason: "That Chief of Staff no longer exists." });
+          const existing = active.find(
+            (thread) =>
+              thread.staffRole === staffRole &&
+              (chief === undefined || thread.id === chief.threadId),
+          );
           if (existing !== undefined) return { threadId: existing.id, projectId };
-          return yield* create({ staffRole, projectId, modelSelection: input.modelSelection });
+          const created = yield* create({
+            staffRole,
+            projectId,
+            modelSelection: input.modelSelection,
+            chief,
+          });
+          if (chief !== undefined) yield* rememberChiefThread(chief.id, created.threadId);
+          return created;
         }),
       );
     },

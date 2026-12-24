@@ -62,7 +62,7 @@ const CREW: ReadonlyArray<CrewMember> = CAST.flatMap(({ id, name, color }) => {
 });
 
 /** The first of the cast plans for everyone, so it plays the chief. */
-export const CHIEF_CREW = CREW[0];
+const CHIEF_CREW = CREW[0];
 export const LEAD_CREW = CREW.slice(1);
 /** Everyone, for a person choosing how they look to others. */
 export const EVERYONE = CREW;
@@ -92,6 +92,8 @@ export const isSameProject = (
 export function assignCrew(
   projects: ReadonlyArray<CrewProject>,
   picks: Readonly<Record<string, string>>,
+  /** Characters that play a chief. */
+  chiefs: ReadonlyArray<string | null> = [],
 ): ReadonlyMap<string, CrewMember> {
   const members = new Map<string, CrewMember>();
   if (LEAD_CREW.length === 0) return members;
@@ -103,7 +105,7 @@ export function assignCrew(
     if (picked !== undefined) members.set(project.id, picked);
   }
   const taken = new Set(members.values());
-  const free = LEAD_CREW.filter((member) => !taken.has(member));
+  const free = LEAD_CREW.filter((member) => !taken.has(member) && !chiefs.includes(member.id));
   let next = 0;
   for (const project of oldestFirst) {
     if (members.has(project.id)) continue;

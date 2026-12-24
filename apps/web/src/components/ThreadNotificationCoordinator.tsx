@@ -23,7 +23,12 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react";
 
-import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
+import { chiefOfShell } from "../hooks/useChiefs";
+import {
+  getClientSettings,
+  readEnvironmentSettings,
+  subscribeClientSettings,
+} from "../hooks/useSettings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
@@ -264,13 +269,16 @@ export function startThreadNotifications(
       inAppNotificationsEnabled,
       notificationsOnlyWhenNeeded,
     } = getClientSettings();
+    const { chiefs } = readEnvironmentSettings(environmentId);
     // The chief or lead who gave out the work says how it went, once.
     if (
       chiefOfStaffEnabled &&
       kind === "completion" &&
       reportsTo(
         thread,
-        [...(watched.get(environmentId)?.previous.values() ?? [])].map((other) => other.thread),
+        [...(watched.get(environmentId)?.previous.values() ?? [])]
+          .map((other) => other.thread)
+          .filter((other) => chiefOfShell(chiefs, other) === chiefOfShell(chiefs, thread)),
       ) !== undefined
     )
       return;

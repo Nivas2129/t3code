@@ -25,6 +25,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import { useChiefCrew } from "~/hooks/useChiefs";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -52,7 +53,6 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
-import { CHIEF_CREW } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -106,6 +106,7 @@ export const ChatHeader = memo(function ChatHeader({
   const gt = useGT();
   const m = useMessages();
   const projects = useProjects();
+  const chiefCrew = useChiefCrew();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(activeProject, projectGroupingSettings);
   const activeProjectName = activeProject
@@ -385,9 +386,7 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {isChief && CHIEF_CREW ? (
-            <CrewFace member={CHIEF_CREW} lit className="m-0 me-1.5" />
-          ) : null}
+          {isChief && chiefCrew ? <CrewFace member={chiefCrew} lit className="m-0 me-1.5" /> : null}
           {renamingTitle !== null ? (
             <input
               autoFocus

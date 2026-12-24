@@ -1557,11 +1557,51 @@ export const AfterWork = Schema.Struct({
 export type AfterWork = typeof AfterWork.Type;
 const ProjectAfterWork = Schema.Record(ProjectId, AfterWork);
 
+export const CHIEF_NAME_MAX_CHARS = 30;
+/** One of several Chiefs of Staff, each with its own conversation, projects and account. */
+export const Chief = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(CHIEF_NAME_MAX_CHARS)),
+  /** Its character. The first chief has the usual one. */
+  crew: Schema.NullOr(TrimmedNonEmptyString),
+  /** Null until its first message. */
+  threadId: Schema.NullOr(ThreadId),
+  /** Projects no chief names belong to the first one. */
+  projectIds: Schema.Array(ProjectId),
+  /** What its leads and new threads run on, unless a project says otherwise. */
+  modelSelection: Schema.NullOr(ModelSelection),
+});
+export type Chief = typeof Chief.Type;
+const Chiefs = Schema.Array(Chief).check(Schema.isMaxLength(8));
+
+/** The chief a project belongs to, or undefined while there is only the unnamed one. */
+export const chiefOfProject = (
+  chiefs: ReadonlyArray<Chief>,
+  projectId: string | null,
+): Chief | undefined =>
+  chiefs.find(({ projectIds }) => projectIds.some((id) => id === projectId)) ?? chiefs[0];
+
+/** Scratch threads belong to the chief that launched them, everything else to its project's. */
+export const chiefOfThread = (
+  chiefs: ReadonlyArray<Chief>,
+  thread: {
+    readonly id: string;
+    readonly projectId: string;
+    readonly launchedFrom?: { readonly threadId: string } | null | undefined;
+  },
+): Chief | undefined =>
+  chiefs.find(
+    ({ threadId }) =>
+      threadId !== null && (threadId === thread.id || threadId === thread.launchedFrom?.threadId),
+  ) ?? chiefOfProject(chiefs, thread.projectId);
+
 export const ServerSettings = Schema.Struct({
   plays: Plays.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** The character the user picked for a project's lead. Others get one from the client. */
   projectCrew: ProjectCrew.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   projectAfterWork: ProjectAfterWork.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Empty while there is one Chief of Staff, which then has every project. */
+  chiefs: Chiefs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2358,6 +2398,7 @@ export const ServerSettingsPatch = Schema.Struct({
   plays: Schema.optionalKey(Plays),
   projectCrew: Schema.optionalKey(ProjectCrew),
   projectAfterWork: Schema.optionalKey(ProjectAfterWork),
+  chiefs: Schema.optionalKey(Chiefs),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

@@ -6,14 +6,13 @@ import { PlayIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { Button } from "~/components/ui/button";
+import { useChiefCrew, useChiefProjects, useChiefThreads, useCrew } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { usePrimarySettings } from "~/hooks/useSettings";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
 
 import { Bench } from "./Bench";
 import { PLAY_ICON } from "./ChiefBar";
-import { assignCrew, CHIEF_CREW } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { perkUp } from "./handOver";
 
@@ -41,14 +40,14 @@ export function StaffHello(props: {
   const m = useMessages();
   const now = useNowMinute();
   const openStaff = useOpenStaffThread();
-  const projects = useProjects();
-  const threads = useQuietThreadShells();
+  const projects = useChiefProjects();
+  const threads = useChiefThreads();
   const plays = usePrimarySettings((settings) => settings.plays);
-  const picks = usePrimarySettings((settings) => settings.projectCrew);
+  const crew = useCrew();
+  const chiefCrew = useChiefCrew();
   const stage = useRef<HTMLDivElement>(null);
   const { thread } = props;
   const chief = thread.source.staffRole === "chief";
-  const crew = assignCrew(projects, picks);
   const project = projects.find(
     ({ id, environmentId }) => id === thread.projectId && environmentId === thread.environmentId,
   );
@@ -80,7 +79,7 @@ export function StaffHello(props: {
   return (
     <div ref={stage} className="m-auto flex w-full max-w-2xl flex-col items-center px-5 py-8">
       <CrewSprite
-        member={chief ? CHIEF_CREW : crew.get(thread.projectId)}
+        member={chief ? chiefCrew : crew.get(thread.projectId)}
         pose="idle"
         className="crew-pose-replay size-32"
       />

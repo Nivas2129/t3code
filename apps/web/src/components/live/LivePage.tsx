@@ -5,7 +5,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { CHIEF_CREW } from "~/components/overview/crew";
 import { CrewSprite } from "~/components/overview/CrewSprite";
 import { useQuickReplies } from "~/components/overview/useQuickReplies";
 import { Button } from "~/components/ui/button";
@@ -25,11 +24,11 @@ import {
 } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
+import { useChiefCrew, useChiefProjects, useChiefThreads } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
@@ -69,8 +68,9 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
   const gt = useGT();
   const now = useNowMinute();
   const navigate = useNavigate();
-  const projects = useProjects();
-  const threads = useQuietThreadShells();
+  const projects = useChiefProjects();
+  const threads = useChiefThreads();
+  const chiefCrew = useChiefCrew();
   const markVisited = useMarkThreadVisited();
   const [since] = useState(() => Date.now());
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
@@ -154,7 +154,7 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
           <Empty>
             <EmptyHeader>
               <EmptyMedia>
-                <CrewSprite member={CHIEF_CREW} pose="idle" className="size-28" />
+                <CrewSprite member={chiefCrew} pose="idle" className="size-28" />
               </EmptyMedia>
               <EmptyTitle>
                 <T>Nobody is at work</T>

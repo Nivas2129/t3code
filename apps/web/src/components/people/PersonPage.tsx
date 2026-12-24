@@ -6,7 +6,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon, UserMinusIcon } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 
-import { CHIEF_CREW, crewById } from "~/components/overview/crew";
+import { crewById } from "~/components/overview/crew";
 import { CrewFace, CrewSprite } from "~/components/overview/CrewSprite";
 import { handOver } from "~/components/overview/handOver";
 import {
@@ -24,12 +24,12 @@ import { Textarea } from "~/components/ui/textarea";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
+import { useChiefCrew, useChiefThreads } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnsureStaffThread } from "~/hooks/useOpenStaffThread";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -242,7 +242,8 @@ function Messages({ person }: { readonly person: Person }) {
 function Conversation({ person }: { readonly person: Person }) {
   const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
-  const threads = useQuietThreadShells();
+  const threads = useChiefThreads();
+  const chiefCrew = useChiefCrew();
   const chief = threads.find(
     (thread) =>
       thread.source.staffRole === "chief" &&
@@ -429,7 +430,7 @@ function Conversation({ person }: { readonly person: Person }) {
                     title={gt`Your Chief of Staff writes to them and reports back (⌘ Enter)`}
                     onClick={() => void askChief()}
                   >
-                    {CHIEF_CREW ? <CrewFace member={CHIEF_CREW} className="size-5" /> : null}
+                    {chiefCrew ? <CrewFace member={chiefCrew} className="size-5" /> : null}
                     <T>Have my Chief ask</T>
                   </Button>
                 </span>

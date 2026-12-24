@@ -1,3 +1,4 @@
+import { chiefOfProject } from "@t3tools/contracts/settings";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,14 +9,24 @@ import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { readCaller, readChiefs } from "../../threadAccess.ts";
 import { StaffToolkit } from "./tools.ts";
+
+const unavailable = (cause: { readonly message: string }) =>
+  new OrchestratorMcpFailure({ code: "orchestration_error", message: cause.message });
 
 const handlers = {
   t3_lead_assign: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const { caller } = yield* readCaller();
+      const { all, own } = yield* readChiefs(caller);
+      const other = chiefOfProject(all, input.projectId);
+      if (own !== undefined && other !== undefined && other !== own)
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `That project is with the user's other Chief of Staff, ${other.name}. Tell the user to ask there.`,
+        });
       const staff = yield* StaffThreads.StaffThreads;
       const orchestrator = yield* OrchestratorMcpService.OrchestratorMcpService;
       const lead = yield* staff
@@ -41,8 +52,6 @@ const handlers = {
     Effect.gen(function* () {
       const { caller, threads, scope } = yield* readCaller();
       const projects = yield* ProjectService.ProjectService;
-      const unavailable = (cause: { readonly message: string }) =>
-        new OrchestratorMcpFailure({ code: "orchestration_error", message: cause.message });
       // ponytail: reads every active thread's shell, as opening the app does.
       const [page, snapshot] = yield* Effect.all(
         [
@@ -59,6 +68,7 @@ const handlers = {
         threads: snapshot.threads,
         sinceMs: now - (input.hours ?? 24) * 60 * 60 * 1_000,
         callerId: caller?.id,
+        chiefs: yield* readChiefs(caller),
         linkOf: (thread) => McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
       });
     }),

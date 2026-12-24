@@ -8,7 +8,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { CHIEF_CREW, type CrewPose } from "~/components/overview/crew";
+import type { CrewPose } from "~/components/overview/crew";
 import { CrewSprite } from "~/components/overview/CrewSprite";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -25,12 +25,13 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
+import { useChiefCrew, useChiefThreads } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { plainReply, useRunReply } from "~/hooks/useRunReply";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
+import { useProjects } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -48,12 +49,13 @@ function InboxEmpty(props: {
   readonly pose?: CrewPose;
   readonly children: ReactNode;
 }) {
+  const chiefCrew = useChiefCrew();
   return (
     <Empty>
       <EmptyHeader>
         <EmptyMedia>
           <span className="group/crew block">
-            <CrewSprite member={CHIEF_CREW} pose={props.pose ?? "idle"} className="size-28" />
+            <CrewSprite member={chiefCrew} pose={props.pose ?? "idle"} className="size-28" />
           </span>
         </EmptyMedia>
         <EmptyTitle>{props.title}</EmptyTitle>
@@ -107,7 +109,7 @@ export function InboxPage(props: { readonly startAt?: string | undefined }) {
   const navigate = useNavigate();
   const projects = useProjects();
   const { unsnoozeThread } = useThreadActions();
-  const inbox = resolveStaffInbox(useQuietThreadShells(), { now });
+  const inbox = resolveStaffInbox(useChiefThreads(), { now });
   const [view, setView] = useState<InboxView>("focus");
   // The longest wait comes first and new ones join the end, so when an item leaves the next one
   // takes its position.

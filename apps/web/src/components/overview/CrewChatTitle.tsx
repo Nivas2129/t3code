@@ -8,8 +8,8 @@ import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { StaffThreadMeta } from "~/components/sidebar/SidebarStaffRows";
+import { useChiefCrew, useChiefs, useCrew } from "~/hooks/useChiefs";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
-import { usePrimarySettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
@@ -17,7 +17,6 @@ import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { AfterWorkTrack } from "./AfterWork";
-import { assignCrew, CHIEF_CREW } from "./crew";
 import { CrewFace } from "./CrewSprite";
 
 const THREAD_LIMIT = 12;
@@ -30,16 +29,18 @@ export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadSh
   const [open, setOpen] = useState(false);
   const projects = useProjects();
   const threads = useQuietThreadShells();
-  const picks = usePrimarySettings((settings) => settings.projectCrew);
+  const crew = useCrew();
+  const chiefCrew = useChiefCrew();
+  const { active } = useChiefs();
   const newThread = useNewThreadHandler();
   const chief = thread.source.staffRole === "chief";
   const project = projects.find(
     ({ id, environmentId }) => id === thread.projectId && environmentId === thread.environmentId,
   );
-  const member = chief ? CHIEF_CREW : assignCrew(projects, picks).get(thread.projectId);
+  const member = chief ? chiefCrew : crew.get(thread.projectId);
   // The rule is a setting of the machine the project is on.
   const local = usePrimaryEnvironmentId() === thread.environmentId;
-  const name = chief ? gt`Chief of Staff` : (project?.title ?? thread.title);
+  const name = chief ? (active?.name ?? gt`Chief of Staff`) : (project?.title ?? thread.title);
   const spokenAt = (shell: EnvironmentThreadShell) => shell.latestUserMessageAt ?? shell.createdAt;
   const workers = threads
     .filter(

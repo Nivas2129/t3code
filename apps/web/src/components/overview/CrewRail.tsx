@@ -28,10 +28,16 @@ import { Kbd } from "~/components/ui/kbd";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useSidebar } from "~/components/ui/sidebar";
+import {
+  chiefOfShell,
+  useChiefProjects,
+  useChiefs,
+  useChiefThreads,
+  useCrew,
+} from "~/hooks/useChiefs";
 import { useCrewView } from "~/hooks/useCrewView";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
-import { usePrimarySettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import {
   resolveShortcutCommand,
@@ -43,13 +49,13 @@ import {
 import { cn } from "~/lib/utils";
 import { isModelPickerOpen } from "~/modelPickerVisibility";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
+import { useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 
 import { openAddPerson, peopleIn, type Person, usePeople, waitingFrom } from "../people/usePeople";
-import { assignCrew, CHIEF_CREW, crewById, type CrewMember } from "./crew";
+import { crewById, type CrewMember } from "./crew";
 import { CrewFace } from "./CrewSprite";
 
 const DOT = {
@@ -240,9 +246,11 @@ function Rail() {
   const { toggleSidebar } = useSidebar();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const environmentId = usePrimaryEnvironmentId();
-  const projects = useProjects();
-  const threads = useQuietThreadShells();
-  const picks = usePrimarySettings((settings) => settings.projectCrew);
+  const projects = useChiefProjects();
+  const threads = useChiefThreads();
+  const allThreads = useQuietThreadShells();
+  const { chiefs, active } = useChiefs();
+  const crew = useCrew();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const routeRef = resolveThreadRouteRef(useParams({ strict: false }));
   const routeThread =
@@ -253,7 +261,6 @@ function Rail() {
             thread.id === routeRef.threadId && thread.environmentId === routeRef.environmentId,
         );
 
-  const crew = assignCrew(projects, picks);
   const stations = Object.values(resolveCrewFloor(projects, threads, { now }).stations).flat();
   const started = new Set(
     threads.flatMap((thread) =>
@@ -269,21 +276,49 @@ function Rail() {
     .sort((left, right) => left.project.createdAt.localeCompare(right.project.createdAt));
   const quiet = stations.filter((station) => !started.has(keyOf(station)));
 
-  const chief = threads.find(
+  const chiefThreads = allThreads.filter(
     (thread) =>
       thread.source.staffRole === "chief" &&
       thread.archivedAt === null &&
       thread.environmentId === environmentId,
   );
-  const chiefNews = chief && resolveStaffInbox([chief], { now }).feed[0];
-  const chiefStatus = chief && resolveThreadListRowStatus(chief);
-  const chiefState: CrewState = chiefNews
-    ? chiefNews.reason === "done"
-      ? "done"
-      : "needs"
-    : chiefStatus === "working" || chiefStatus === "preparing" || chiefStatus === "waiting"
-      ? "working"
-      : "asleep";
+  const seats = (chiefs.length < 2 ? [undefined] : chiefs).map((chief) => {
+    const thread =
+      chief === undefined
+        ? chiefThreads[0]
+        : chiefThreads.find((candidate) => candidate.id === chief.threadId);
+    // The one on screen has a face per project below; the others answer for all of theirs.
+    const news = resolveStaffInbox(
+      chief === active
+        ? thread === undefined
+          ? []
+          : [thread]
+        : allThreads.filter((candidate) => chiefOfShell(chiefs, candidate) === chief),
+      { now },
+    );
+    const status = thread && resolveThreadListRowStatus(thread);
+    const state: CrewState =
+      news.focus.length > 0
+        ? "needs"
+        : news.feed.length > 0
+          ? news.feed[0]!.reason === "done"
+            ? "done"
+            : "needs"
+          : status === "working" || status === "preparing" || status === "waiting"
+            ? "working"
+            : "asleep";
+    return {
+      key: chief === undefined ? "chief" : `chief:${chief.id}`,
+      name: chief?.name ?? gt`Chief of Staff`,
+      member: crewById(chief?.crew),
+      state,
+      thread,
+      open: () =>
+        environmentId === null
+          ? undefined
+          : void openStaff({ environmentId, chiefId: chief?.id, existing: thread?.id }),
+    };
+  });
   const open = ({ project, lead }: CrewStation) =>
     void openStaff({
       environmentId: project.environmentId,
@@ -295,19 +330,17 @@ function Rail() {
   const openPerson = ({ id }: Person) =>
     void navigate({ to: "/people/$allyId", params: { allyId: id } });
 
-  const openChief = () =>
-    environmentId === null ? undefined : void openStaff({ environmentId, existing: chief?.id });
-  const onChief = routeThread !== undefined && routeThread.id === chief?.id;
+  const seat = seats.find(({ thread }) => thread !== undefined && thread.id === routeThread?.id);
   const places = [
-    { key: "chief", open: openChief },
+    ...seats,
     ...busy.map((station) => ({ key: keyOf(station), open: () => open(station) })),
     ...people.map((person) => ({ key: person.id as string, open: () => openPerson(person) })),
   ];
   const herePerson = people.find(({ id }) => pathname === `/people/${id}`);
   const place = herePerson
     ? herePerson.id
-    : onChief
-      ? "chief"
+    : seat
+      ? seat.key
       : routeThread && `${routeThread.environmentId}:${routeThread.projectId}`;
   const onKey = useStableCallback((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen())
@@ -357,23 +390,26 @@ function Rail() {
       {/* The window buttons sit here on a Mac. */}
       <div className="drag-region h-(--workspace-topbar-height) w-full shrink-0" />
       <ul className="shrink-0">
-        {environmentId === null ? null : (
-          <RailFace
-            member={CHIEF_CREW}
-            name={gt`Chief of Staff`}
-            state={chiefState}
-            active={onChief}
-            jumpLabel={jumpLabel(0)}
-            onOpen={openChief}
-          />
-        )}
+        {environmentId === null
+          ? null
+          : seats.map((chief, index) => (
+              <RailFace
+                key={chief.key}
+                member={chief.member}
+                name={chief.name}
+                state={chief.state}
+                active={chief === seat}
+                jumpLabel={jumpLabel(index)}
+                onOpen={chief.open}
+              />
+            ))}
       </ul>
       <div className="my-2 h-px w-10 shrink-0 bg-sidebar-border" />
       <ul className="[scrollbar-width:none] flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {busy.map((station, index) => (
           <RailFace
             key={keyOf(station)}
-            jumpLabel={jumpLabel(index + 1)}
+            jumpLabel={jumpLabel(seats.length + index)}
             member={crew.get(station.project.id)}
             name={station.project.title}
             state={station.state}
@@ -388,7 +424,7 @@ function Rail() {
           <RailFace
             key={person.id}
             person
-            jumpLabel={jumpLabel(busy.length + index + 1)}
+            jumpLabel={jumpLabel(seats.length + busy.length + index)}
             member={crewById(person.character)}
             name={person.name}
             state={waitingFrom(person).length > 0 ? "needs" : "asleep"}

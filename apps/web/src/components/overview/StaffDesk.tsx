@@ -21,6 +21,7 @@ import { create } from "zustand";
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { useChiefProjects, useChiefThreads } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { plainReply, useRunReply } from "~/hooks/useRunReply";
@@ -28,7 +29,7 @@ import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
-import { useProject, useProjects, useQuietThreadShells } from "~/state/entities";
+import { useProject } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 
 import { PersonCard } from "../people/PersonCard";
@@ -373,8 +374,8 @@ export function StaffDesk(props: {
 function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThread: OpenThread }) {
   const { threadRef, onOpenThread } = props;
   const now = useNowMinute();
-  const projects = useProjects();
-  const threads = useQuietThreadShells();
+  const projects = useChiefProjects();
+  const threads = useChiefThreads();
   const people = peopleIn(usePeople());
   const setAside = useSetAside((state) => state.keys);
   const answeredAt = useAnswered((state) => state.at);

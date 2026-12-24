@@ -1,3 +1,4 @@
+import { chiefOfThread } from "@t3tools/contracts/settings";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatCompactRelativeElapsed } from "@t3tools/client-runtime/relative-time";
 import {
@@ -12,13 +13,13 @@ import { getLocale, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
-import { assignCrew, CHIEF_CREW } from "~/components/overview/crew";
 import { CrewFace } from "~/components/overview/CrewSprite";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Spinner } from "~/components/ui/spinner";
+import { useChiefCrew, useChiefs, useChiefThreads, useCrew } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { useClientSettings, usePrimarySettings } from "~/hooks/useSettings";
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
@@ -179,8 +180,11 @@ export function DayView(props: { readonly environmentId: EnvironmentId }) {
   const now = Date.parse(useNowMinute());
   const [back, setBack] = useState(0);
   const projects = useProjects();
-  const threads = useQuietThreadShells();
-  const picks = usePrimarySettings((settings) => settings.projectCrew);
+  const allThreads = useQuietThreadShells();
+  const threads = useChiefThreads();
+  const { chiefs, active } = useChiefs();
+  const chiefCrew = useChiefCrew();
+  const crew = useCrew();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const since = dayStart(back);
   const until = dayStart(back - 1);
@@ -190,13 +194,19 @@ export function DayView(props: { readonly environmentId: EnvironmentId }) {
       input: { since: new Date(since).toISOString(), until: new Date(until).toISOString() },
     }),
   );
-  const crew = assignCrew(projects, picks);
   const day =
     log === null
       ? null
       : resolveDayLog(
           withLiveRuns(
-            log.runs,
+            log.runs.filter(
+              ({ threadId, projectId }) =>
+                chiefOfThread(chiefs, {
+                  id: threadId,
+                  projectId,
+                  launchedFrom: allThreads.find(({ id }) => id === threadId)?.source.launchedFrom,
+                }) === active,
+            ),
             // ponytail: other apps only add each thread's latest run; read their logs too once they
             // keep one.
             threads,
@@ -314,7 +324,7 @@ export function DayView(props: { readonly environmentId: EnvironmentId }) {
               {day.lanes.map((lane, index) => {
                 const chief = lane.projectId === "";
                 const member = chief
-                  ? CHIEF_CREW
+                  ? chiefCrew
                   : projects.some(({ id }) => id === lane.projectId)
                     ? [...crew].find(([id]) => id === lane.projectId)?.[1]
                     : undefined;

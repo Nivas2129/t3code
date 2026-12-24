@@ -39,6 +39,7 @@ import ChatMarkdown from "~/components/ChatMarkdown";
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
 import { Textarea } from "~/components/ui/textarea";
+import { useChiefCrew } from "~/hooks/useChiefs";
 import {
   useEnsureStaffThread,
   useOpenStaffThread,
@@ -52,7 +53,7 @@ import { useEnvironmentThread } from "~/state/threads";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
-import { CHIEF_CREW, type CrewMember, type CrewPose } from "./crew";
+import type { CrewMember, CrewPose } from "./crew";
 import { CrewFace, CrewSprite } from "./CrewSprite";
 import { handOver, perkUp } from "./handOver";
 import { PlaysDialog } from "./PlaysDialog";
@@ -218,6 +219,7 @@ export function ChiefBar(props: {
   const [sending, setSending] = useState(false);
   const [managing, setManaging] = useState(false);
   const ensureStaff = useEnsureStaffThread();
+  const chiefCrew = useChiefCrew();
   const openStaff = useOpenStaffThread();
   const openWithoutLead = useOpenThreadWithoutLead();
   const navigate = useNavigate();
@@ -313,7 +315,7 @@ export function ChiefBar(props: {
     person.onCall();
   };
 
-  const member = speaker === null ? CHIEF_CREW : speaker.member;
+  const member = speaker === null ? chiefCrew : speaker.member;
   const reply = plainReply(useRunReply(chief) ?? "");
   const waitsFor = question.waiting ? (question.text ?? gt`Waiting for your go-ahead`) : null;
   const said =
@@ -342,7 +344,7 @@ export function ChiefBar(props: {
               onClick={() => void openStaff({ environmentId, existing: chief?.id })}
               className="group/crew relative z-10 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <CrewSprite member={CHIEF_CREW} pose={pose} className="size-24 sm:size-28" />
+              <CrewSprite member={chiefCrew} pose={pose} className="size-24 sm:size-28" />
             </button>
           ) : (
             <span className="relative z-10">

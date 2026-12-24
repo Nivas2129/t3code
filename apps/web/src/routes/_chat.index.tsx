@@ -1,3 +1,4 @@
+import { useChiefs } from "~/hooks/useChiefs";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -48,6 +49,7 @@ function ChatIndexRouteView() {
 }
 
 function IndexDraftLanding() {
+  const { active } = useChiefs();
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
@@ -90,6 +92,7 @@ function IndexDraftLanding() {
     const chief = threads.find(
       (thread) =>
         thread.source.staffRole === "chief" &&
+        (active === undefined || thread.id === active.threadId) &&
         thread.archivedAt === null &&
         thread.environmentId === primary?.environmentId,
     );

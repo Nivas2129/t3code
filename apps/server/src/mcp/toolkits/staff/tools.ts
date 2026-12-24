@@ -15,6 +15,7 @@ import { StaffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 
@@ -34,6 +35,7 @@ const LeadAssignTool = Tool.make("t3_lead_assign", {
     ThreadManagementService.ThreadManagementService,
     OrchestratorMcpService.OrchestratorMcpService,
     StaffThreads.StaffThreads,
+    ServerSettings.ServerSettingsService,
   ],
 })
   .annotate(Tool.Title, "Assign work to a project lead")
@@ -55,6 +57,7 @@ const OverviewTool = Tool.make("t3_overview", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     ProjectService.ProjectService,
+    ServerSettings.ServerSettingsService,
   ],
 })
   .annotate(Tool.Title, "Overview of projects and recent work")

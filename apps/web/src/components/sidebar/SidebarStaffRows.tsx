@@ -8,11 +8,13 @@ import { InboxIcon, LayoutListIcon, UserPlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
+import { chiefOfShell, useChiefCrew, useChiefs } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
+import { useOpenStaffThread, useSwitchChief } from "~/hooks/useOpenStaffThread";
 import { cn } from "~/lib/utils";
+import { useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { CHIEF_CREW, crewById } from "../overview/crew";
+import { crewById } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
 import { openAddPerson, peopleIn, usePeople, waitingFrom } from "../people/usePeople";
 import { useSidebarMobile } from "../ui/sidebar";
@@ -86,6 +88,55 @@ function StaffRow(props: {
   );
 }
 
+/** Work and personal, say: whose projects and chat the sidebar shows. */
+function ChiefSwitch() {
+  const gt = useGT();
+  const now = useNowMinute();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const { chiefs, active } = useChiefs();
+  const threads = useQuietThreadShells();
+  const switchChief = useSwitchChief();
+  if (chiefs.length < 2) return null;
+  return (
+    <ul aria-label={gt`Chiefs of Staff`} className="mb-2 grid grid-cols-2 gap-1">
+      {chiefs.map((chief) => {
+        const member = crewById(chief.crew);
+        const waiting =
+          chief === active
+            ? 0
+            : resolveStaffInbox(
+                threads.filter((thread) => chiefOfShell(chiefs, thread) === chief),
+                { now },
+              ).focus.length;
+        return (
+          <li key={chief.id} className="min-w-0">
+            <button
+              type="button"
+              aria-pressed={chief === active}
+              onClick={() => {
+                if (isMobile) setOpenMobile(false);
+                switchChief(chief.id);
+              }}
+              className="group/crew flex h-10 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-sidebar-row-active aria-pressed:text-sidebar-foreground"
+            >
+              {member ? <CrewFace member={member} lit={chief === active} /> : null}
+              <span className="min-w-0 flex-1 truncate">{chief.name}</span>
+              {waiting > 0 ? (
+                <span className="text-xs font-semibold tabular-nums text-warning">
+                  <span className="sr-only">
+                    <T>Needs you</T>{" "}
+                  </span>
+                  {waiting}
+                </span>
+              ) : null}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Overview, Inbox, other people and the Chief of Staff, whose project leads follow below. */
 export function SidebarStaffRows(props: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -108,87 +159,92 @@ export function SidebarStaffRows(props: {
       (primaryEnvironmentId === null || thread.environmentId === primaryEnvironmentId),
   );
   const environmentId = chief?.environmentId ?? primaryEnvironmentId;
+  const chiefCrew = useChiefCrew();
   const waiting = resolveStaffInbox(props.threads, { now }).focus.length;
   const leave = () => {
     if (isMobile) setOpenMobile(false);
   };
   return (
-    <ul aria-label={gt`Chief of Staff`} className="mb-1 flex flex-col gap-px">
-      <StaffRow
-        icon={<LayoutListIcon aria-hidden className="text-sidebar-muted-foreground" />}
-        active={onOverview}
-        onClick={() => {
-          leave();
-          void navigate({ to: "/overview" });
-        }}
-        trailing={null}
-      >
-        <T>Overview</T>
-      </StaffRow>
-      <StaffRow
-        icon={<InboxIcon aria-hidden className="text-sidebar-muted-foreground" />}
-        active={onInbox}
-        onClick={() => {
-          leave();
-          void navigate({ to: "/inbox" });
-        }}
-        trailing={
-          waiting > 0 ? (
-            <span className="text-xs font-semibold tabular-nums text-warning">{waiting}</span>
-          ) : null
-        }
-      >
-        <T>Inbox</T>
-      </StaffRow>
-      {people.map((person) => {
-        const member = crewById(person.character);
-        const unread = waitingFrom(person).length;
-        return (
-          <StaffRow
-            key={person.id}
-            icon={member ? <CrewFace member={member} lit /> : null}
-            active={pathname === `/people/${person.id}`}
-            onClick={() => {
-              leave();
-              void navigate({ to: "/people/$allyId", params: { allyId: person.id } });
-            }}
-            trailing={
-              unread > 0 ? (
-                <span className="text-xs font-semibold tabular-nums text-warning">{unread}</span>
-              ) : null
-            }
-          >
-            {person.name}
-          </StaffRow>
-        );
-      })}
-      <StaffRow
-        icon={<UserPlusIcon aria-hidden className="text-sidebar-muted-foreground" />}
-        active={false}
-        onClick={() => {
-          leave();
-          openAddPerson();
-        }}
-        trailing={null}
-      >
-        <T>Add a person</T>
-      </StaffRow>
-      {environmentId === null ? null : (
+    <>
+      <ChiefSwitch />
+      <ul aria-label={gt`Chief of Staff`} className="mb-1 flex flex-col gap-px">
         <StaffRow
-          icon={CHIEF_CREW ? <CrewFace member={CHIEF_CREW} /> : null}
-          active={
-            chief !== undefined &&
-            props.routeThreadKey === scopedThreadKey(scopeThreadRef(chief.environmentId, chief.id))
-          }
+          icon={<LayoutListIcon aria-hidden className="text-sidebar-muted-foreground" />}
+          active={onOverview}
           onClick={() => {
             leave();
-            void openStaffThread({ environmentId, existing: chief?.id });
+            void navigate({ to: "/overview" });
           }}
-          trailing={chief ? <StaffThreadMeta thread={chief} /> : null}
+          trailing={null}
         >
-          <T>Chief of Staff</T>
+          <T>Overview</T>
         </StaffRow>
-      )}
-    </ul>
+        <StaffRow
+          icon={<InboxIcon aria-hidden className="text-sidebar-muted-foreground" />}
+          active={onInbox}
+          onClick={() => {
+            leave();
+            void navigate({ to: "/inbox" });
+          }}
+          trailing={
+            waiting > 0 ? (
+              <span className="text-xs font-semibold tabular-nums text-warning">{waiting}</span>
+            ) : null
+          }
+        >
+          <T>Inbox</T>
+        </StaffRow>
+        {people.map((person) => {
+          const member = crewById(person.character);
+          const unread = waitingFrom(person).length;
+          return (
+            <StaffRow
+              key={person.id}
+              icon={member ? <CrewFace member={member} lit /> : null}
+              active={pathname === `/people/${person.id}`}
+              onClick={() => {
+                leave();
+                void navigate({ to: "/people/$allyId", params: { allyId: person.id } });
+              }}
+              trailing={
+                unread > 0 ? (
+                  <span className="text-xs font-semibold tabular-nums text-warning">{unread}</span>
+                ) : null
+              }
+            >
+              {person.name}
+            </StaffRow>
+          );
+        })}
+        <StaffRow
+          icon={<UserPlusIcon aria-hidden className="text-sidebar-muted-foreground" />}
+          active={false}
+          onClick={() => {
+            leave();
+            openAddPerson();
+          }}
+          trailing={null}
+        >
+          <T>Add a person</T>
+        </StaffRow>
+        {environmentId === null ? null : (
+          <StaffRow
+            icon={chiefCrew ? <CrewFace member={chiefCrew} /> : null}
+            active={
+              chief !== undefined &&
+              props.routeThreadKey ===
+                scopedThreadKey(scopeThreadRef(chief.environmentId, chief.id))
+            }
+            onClick={() => {
+              leave();
+              void openStaffThread({ environmentId, existing: chief?.id });
+            }}
+            trailing={chief ? <StaffThreadMeta thread={chief} /> : null}
+          >
+            <T>Chief of Staff</T>
+          </StaffRow>
+        )}
+      </ul>
+    </>
   );
 }

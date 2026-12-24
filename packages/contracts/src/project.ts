@@ -585,6 +585,8 @@ export type ProjectEnsureScratchResult = typeof ProjectEnsureScratchResult.Type;
 /** Without `projectId`, the chief; with it, that project's lead. */
 export const StaffThreadEnsureInput = Schema.Struct({
   projectId: Schema.optional(ProjectId),
+  /** Which chief, when there are several and no project is given. Otherwise the first. */
+  chiefId: Schema.optional(TrimmedNonEmptyString),
   /** Used when settings name no default model. */
   modelSelection: Schema.optional(ModelSelection),
 });

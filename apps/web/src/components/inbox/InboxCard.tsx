@@ -27,7 +27,6 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
-import { CHIEF_CREW } from "~/components/overview/crew";
 import { CrewFace } from "~/components/overview/CrewSprite";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSnoozePresets, type SnoozePreset } from "~/components/Sidebar.snooze";
@@ -38,6 +37,7 @@ import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuTrigger } from "~/compon
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useChiefCrew } from "~/hooks/useChiefs";
 import { plainReply } from "~/hooks/useRunReply";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -62,8 +62,9 @@ export function InboxThreadIcon(props: {
   readonly entry: Pick<StaffInboxEntry, "thread">;
   readonly project: EnvironmentProject | undefined;
 }) {
+  const chiefCrew = useChiefCrew();
   if (props.entry.thread.source.staffRole === "chief" || props.project === undefined)
-    return CHIEF_CREW ? <CrewFace member={CHIEF_CREW} lit /> : null;
+    return chiefCrew ? <CrewFace member={chiefCrew} lit /> : null;
   return <ProjectFavicon project={props.project} className="size-4 shrink-0" />;
 }
 

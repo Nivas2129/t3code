@@ -12,6 +12,7 @@ import {
   orchestratorMcpReadOnlySubagentSend,
 } from "@t3tools/contracts/orchestratorMcp";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { chiefOfThread } from "@t3tools/contracts/settings";
 import {
   isRuntimeModeAbove,
   type ProviderInteractionMode,
@@ -33,6 +34,7 @@ import * as Option from "effect/Option";
 import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -232,6 +234,18 @@ export const loadCaller = Effect.fn("mcp.loadCaller")(function* () {
     caller,
     limits: { runtimeMode: caller.runtimeMode, interactionMode: caller.interactionMode },
   } satisfies Caller;
+});
+
+/** `own` is set for a chief that shares the user's projects with others: it sees only its part. */
+export const readChiefs = Effect.fn("mcp.readChiefs")(function* (
+  caller: OrchestrationV2ThreadShell | undefined,
+) {
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const { chiefs: all } = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
+  return {
+    all,
+    own: caller?.staffRole === "chief" ? chiefOfThread(all, caller) : undefined,
+  };
 });
 
 // A peer link's approved access, not the caller's own modes, refused a target running above it.

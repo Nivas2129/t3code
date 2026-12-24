@@ -2,6 +2,7 @@ import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { Project } from "@t3tools/contracts/project";
+import { type Chief, chiefOfProject, chiefOfThread } from "@t3tools/contracts/settings";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -10,7 +11,7 @@ const MAX_THREADS = 60;
 const LAST_MESSAGE_LENGTH = 280;
 
 export const StaffOverview = Schema.Struct({
-  /** Every project, so what is missing here does not exist. */
+  /** Every project, or with several chiefs every one of the caller's. */
   projects: Schema.Array(
     Schema.Struct({
       projectId: ProjectId,
@@ -35,6 +36,10 @@ export const StaffOverview = Schema.Struct({
   ),
   /** Threads that matched and are not in `threads`. */
   threadsLeftOut: Schema.Number,
+  /** The user's other Chiefs of Staff. For their projects, tell the user to ask them. */
+  otherChiefs: Schema.optional(
+    Schema.Array(Schema.Struct({ name: Schema.String, projects: Schema.Array(Schema.String) })),
+  ),
 });
 export type StaffOverview = typeof StaffOverview.Type;
 
@@ -67,10 +72,19 @@ export function staffOverview(input: {
   readonly projects: ReadonlyArray<Project>;
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly sinceMs: number;
+  /** Every chief and the one that asks, when there are several. */
+  readonly chiefs?:
+    | { readonly all: ReadonlyArray<Chief>; readonly own: Chief | undefined }
+    | undefined;
   /** The thread that asks knows its own state. */
   readonly callerId?: ThreadId | undefined;
   readonly linkOf: (thread: OrchestrationV2ThreadShell) => string;
 }): StaffOverview {
+  const { all = [], own } = input.chiefs ?? {};
+  const projects =
+    own === undefined
+      ? input.projects
+      : input.projects.filter((project) => chiefOfProject(all, project.id) === own);
   const titles = new Map(input.projects.map((project) => [project.id, project.title]));
   const leads = new Map(
     input.threads
@@ -80,7 +94,9 @@ export function staffOverview(input: {
   const matching = input.threads
     .filter(
       (thread) =>
-        thread.id !== input.callerId && thread.lineage.relationshipToParent !== "subagent",
+        thread.id !== input.callerId &&
+        thread.lineage.relationshipToParent !== "subagent" &&
+        (own === undefined || chiefOfThread(all, thread) === own),
     )
     .map((thread) => ({ thread, ...threadStanding(thread) }))
     .filter(
@@ -92,7 +108,7 @@ export function staffOverview(input: {
         (RANK[left.state] ?? 2) - (RANK[right.state] ?? 2) || right.at.localeCompare(left.at),
     );
   return {
-    projects: input.projects.map((project) => ({
+    projects: projects.map((project) => ({
       projectId: project.id,
       title: project.title,
       folder: project.workspaceRoot,
@@ -119,5 +135,17 @@ export function staffOverview(input: {
       };
     }),
     threadsLeftOut: Math.max(0, matching.length - MAX_THREADS),
+    ...(own === undefined
+      ? {}
+      : {
+          otherChiefs: all
+            .filter((chief) => chief !== own)
+            .map((chief) => ({
+              name: chief.name,
+              projects: input.projects
+                .filter((project) => chiefOfProject(all, project.id) === chief)
+                .map((project) => project.title),
+            })),
+        }),
   };
 }

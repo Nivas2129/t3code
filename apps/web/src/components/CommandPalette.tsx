@@ -89,6 +89,7 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  UsersIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -146,7 +147,11 @@ import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
+import { openChiefs, useChiefs, useKeepWithChief } from "../hooks/useChiefs";
 import { useNewProject } from "../hooks/useNewProject";
+import { useSwitchChief } from "../hooks/useOpenStaffThread";
+import { crewById } from "./overview/crew";
+import { CrewFace } from "./overview/CrewSprite";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
@@ -555,6 +560,8 @@ function OpenCommandPaletteDialog(props: {
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const chiefOfStaffEnabled = useClientSettings((settings) => settings.chiefOfStaffEnabled);
+  const { chiefs, active: activeChief } = useChiefs();
+  const switchChief = useSwitchChief();
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -782,6 +789,7 @@ function OpenCommandPaletteDialog(props: {
     await openSyncedProject(projectRef, project, projectOpen);
   };
   const createNewProject = useNewProject();
+  const keepWithChief = useKeepWithChief();
   const cloneLookupGeneration = useRef(0);
   const [isRemoteProjectLookingUp, setIsRemoteProjectLookingUp] = useState(false);
   const [isRemoteProjectCloning, setIsRemoteProjectCloning] = useState(false);
@@ -2066,6 +2074,25 @@ function OpenCommandPaletteDialog(props: {
       icon: <InboxIcon className={ITEM_ICON_CLASS} />,
       run: () => navigate({ to: "/inbox" }),
     });
+    for (const chief of chiefs) {
+      if (chief === activeChief) continue;
+      actionItems.push({
+        kind: "action",
+        value: `action:chief:${chief.id}`,
+        title: gt`Switch to ${{ name: chief.name }}`,
+        searchTerms: ["switch chief of staff", chief.name],
+        icon: <CrewFace member={crewById(chief.crew)!} lit className="m-0" />,
+        run: async () => switchChief(chief.id),
+      });
+    }
+    actionItems.push({
+      kind: "action",
+      value: "action:chiefs",
+      title: chiefs.length > 1 ? gt`Manage your Chiefs of Staff` : gt`Add another Chief of Staff`,
+      searchTerms: ["second chief of staff", "work", "personal", "separate", "split", "account"],
+      icon: <UsersIcon className={ITEM_ICON_CLASS} />,
+      run: async () => openChiefs(),
+    });
   }
 
   actionItems.push({
@@ -2576,6 +2603,7 @@ function OpenCommandPaletteDialog(props: {
       }
       return;
     }
+    keepWithChief(input.environmentId, projectId);
 
     const navigationResult = await settlePromise(() =>
       openAddedProject(

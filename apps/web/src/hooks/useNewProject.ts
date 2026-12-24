@@ -13,6 +13,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { type M, msg, useMessages } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useKeepWithChief } from "~/hooks/useChiefs";
 import { waitForProject } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
 import { sourceControlEnvironment } from "~/state/sourceControl";
@@ -71,6 +72,7 @@ export function useNewProject() {
     void suggestAppAccessForRemote(input.environmentId, result.value.remoteUrl);
   };
 
+  const keepWithChief = useKeepWithChief();
   return async (
     input: {
       readonly environmentId: EnvironmentId;
@@ -97,6 +99,7 @@ export function useNewProject() {
     }
 
     const { projectId, workspaceRoot, commitError } = result.value;
+    keepWithChief(input.environmentId, projectId);
     toastManager.add(
       stackedThreadToast(
         commitError === undefined

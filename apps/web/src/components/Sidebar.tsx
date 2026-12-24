@@ -3,6 +3,7 @@ import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { chiefOfProject } from "@t3tools/contracts/settings";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
@@ -142,13 +143,14 @@ import {
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { chiefOfShell, useChiefs, useCrew } from "../hooks/useChiefs";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
-import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
+import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
@@ -305,7 +307,6 @@ import {
   sidebarFolderRowId,
   STAFF_TREE_ITEM_CLASS_NAME,
 } from "./sidebar/SidebarProjectFolderHeader";
-import { assignCrew } from "./overview/crew";
 import { SidebarStaffRows } from "./sidebar/SidebarStaffRows";
 import { isStaffThread } from "@t3tools/client-runtime/state/staff-inbox";
 import {
@@ -938,7 +939,16 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
       ? allServerConfigs
       : new Set([...allServerConfigs].filter((id) => !excludedEnvironmentIds.has(id)));
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
-  const projectGroups = useSidebarProjectGroups(excludedEnvironmentIds);
+  const allProjectGroups = useSidebarProjectGroups(excludedEnvironmentIds);
+  const { chiefs, active: activeChief } = useChiefs();
+  const projectGroups =
+    activeChief === undefined
+      ? allProjectGroups
+      : allProjectGroups.filter((group) =>
+          group.memberProjectRefs.some(
+            ({ projectId }) => chiefOfProject(chiefs, projectId) === activeChief,
+          ),
+        );
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
   const environmentLabelById = new Map(
@@ -948,7 +958,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
   const projectDisplayNameByKey = new Map(
-    projectGroups.flatMap((group) =>
+    allProjectGroups.flatMap((group) =>
       group.memberProjectRefs.map((ref) => {
         const key = `${ref.environmentId}:${ref.projectId}` as const;
         const project = projectByKey.get(key);
@@ -965,7 +975,10 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     environments,
     projects,
     serverConfigs,
+    allProjectGroups,
     projectGroups,
+    chiefs,
+    activeChief,
     environmentLabelById,
     providerEntriesByEnvironment,
     projectByKey,
@@ -1026,7 +1039,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     environments,
     projects,
     serverConfigs,
+    allProjectGroups,
     projectGroups,
+    chiefs,
+    activeChief,
     environmentLabelById,
     providerEntriesByEnvironment,
     projectByKey,
@@ -1243,10 +1259,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
+  // A search finds every chief's threads.
+  const chiefThreads =
+    activeChief === undefined || isSearchingThreads
+      ? allThreads
+      : allThreads.filter((thread) => chiefOfShell(chiefs, thread) === activeChief);
   const threads =
     excludedEnvironmentIds.size === 0
-      ? allThreads
-      : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+      ? chiefThreads
+      : chiefThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1380,9 +1401,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useUiStateStore
       .getState()
       .reorderProjects(
-        projectGroups,
-        projectGroups.indexOf(draggedProject),
-        projectGroups.indexOf(target),
+        allProjectGroups,
+        allProjectGroups.indexOf(draggedProject),
+        allProjectGroups.indexOf(target),
       );
     setDraggedProjectKey(null);
   });
@@ -1454,10 +1475,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : [],
   );
-  const crew = assignCrew(
-    useProjects(),
-    usePrimarySettings((settings) => settings.projectCrew),
-  );
+  const crew = useCrew();
   const leadOf = (group: SidebarProjectSnapshot) => {
     for (const member of group.memberProjects) {
       const lead = leadByProject.get(`${member.environmentId}:${member.id}`);

@@ -9,6 +9,7 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadEnvMode } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  chiefOfProject,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
@@ -116,11 +117,22 @@ export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSetti
     : { value: fromFile, source: "t3.json" };
 }
 
-function resolveProjectOverrides(
+/** A chief's account stands in for the environment's default in its projects. */
+const withChiefDefaults = (
   settings: ServerSettings,
+  projectId: ProjectId | null,
+): ServerSettings => {
+  const own =
+    projectId === null ? null : chiefOfProject(settings.chiefs, projectId)?.modelSelection;
+  return own == null ? settings : { ...settings, defaultModelSelection: own };
+};
+
+function resolveProjectOverrides(
+  environment: ServerSettings,
   projectId: ProjectId | null,
   project?: LegacyProjectSettingsFields | null,
 ): ResolvedProjectSettings {
+  const settings = withChiefDefaults(environment, projectId);
   const stored = projectId === null ? undefined : settings.projectSettingsOverrides[projectId];
   const overrides: ProjectSettingsOverrides =
     project == null || settings.projectSettingsFolded

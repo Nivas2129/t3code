@@ -46,6 +46,7 @@ import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { CrewRail } from "./overview/CrewRail";
+import { Chiefs } from "./chiefs/Chiefs";
 import { People } from "./people/People";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -516,6 +517,7 @@ export function AppSidebarLayout({
             </Sidebar>
             <CrewRail />
             {chiefEnabled ? <People /> : null}
+            {chiefEnabled ? <Chiefs /> : null}
           </>
         ) : null}
         {children}

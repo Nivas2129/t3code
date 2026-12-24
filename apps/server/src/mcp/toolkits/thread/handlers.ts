@@ -12,7 +12,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
-import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import { chiefOfThread, INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -25,6 +25,7 @@ import {
   dispatchFailure,
   newCommandId,
   readCaller,
+  readChiefs,
   readThread,
   unavailable,
 } from "../../threadAccess.ts";
@@ -230,12 +231,15 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       const { caller, threads } = yield* readCaller();
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
+      const { all, own } = yield* readChiefs(caller);
       const { matches } = yield* threadSearch
         .searchThreads({
           ...input,
           // The Chief's own project is only its scratch folder; it looks for work anywhere.
           projectId:
             input.projectId ?? (caller?.staffRole === "chief" ? undefined : caller?.projectId),
+          // Another chief's matches are dropped below, so they must not use up the places.
+          ...(own === undefined ? {} : { limit: 50 }),
         })
         .pipe(Effect.mapError(unavailable));
       const linked = matches.map((match) => ({
@@ -256,6 +260,11 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           .flatMap((match) => {
             const shell = shellById.get(match.threadId);
             if (shell?.staffRole !== undefined) return [];
+            if (
+              own !== undefined &&
+              chiefOfThread(all, shell ?? { ...match, id: match.threadId }) !== own
+            )
+              return [];
             return shell === undefined ? [match] : [{ ...match, ...threadStanding(shell) }];
           })
           .slice(0, input.limit ?? STAFF_SEARCH_LIMIT),

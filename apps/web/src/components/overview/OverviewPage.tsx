@@ -20,13 +20,21 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
+import {
+  openChiefs,
+  useChiefCrew,
+  useChiefProjects,
+  useChiefs,
+  useChiefThreads,
+  useCrew,
+} from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenStaffThread } from "~/hooks/useOpenStaffThread";
 import { usePrimarySettings, useUpdatePrimarySettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
+import { useProjects } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
@@ -34,7 +42,7 @@ import { PeopleList } from "../people/PeopleList";
 import { openAddPerson } from "../people/usePeople";
 import { Bench, stationId } from "./Bench";
 import { ChiefBar, chiefPose } from "./ChiefBar";
-import { assignCrew, CHIEF_CREW, isSameProject, pickCrew } from "./crew";
+import { isSameProject, pickCrew } from "./crew";
 import { CrewSprite } from "./CrewSprite";
 import { StationRow } from "./StationRow";
 import { useCrewHop } from "./useCrewHop";
@@ -61,8 +69,12 @@ export function OverviewPage() {
   const gt = useGT();
   const now = useNowMinute();
   const navigate = useNavigate();
-  const projects = useProjects();
-  const threads = useQuietThreadShells();
+  const allProjects = useProjects();
+  const projects = useChiefProjects();
+  const threads = useChiefThreads();
+  const crew = useCrew();
+  const chiefCrew = useChiefCrew();
+  const { chiefs } = useChiefs();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const plays = usePrimarySettings((settings) => settings.plays);
   const picks = usePrimarySettings((settings) => settings.projectCrew);
@@ -81,12 +93,11 @@ export function OverviewPage() {
   } | null>(null);
 
   const { stations, counts } = resolveCrewFloor(projects, threads, { now });
-  const crew = assignCrew(projects, picks);
   // At rest, a project another app holds too needs one place, which is the one with a lead here.
   const asleep = stations.asleep.filter(
     ({ project }) =>
       project.environmentId === primaryEnvironmentId ||
-      !projects.some(
+      !allProjects.some(
         (own) => own.environmentId === primaryEnvironmentId && isSameProject(own, project),
       ),
   );
@@ -193,6 +204,9 @@ export function OverviewPage() {
               </h1>
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
+          <Button size="xs" variant="ghost-muted" className="ms-auto" onClick={openChiefs}>
+            {chiefs.length > 1 ? <T>Chiefs of Staff</T> : <T>Add another Chief of Staff</T>}
+          </Button>
         </WorkspacePageHeader>
         <div
           ref={scroller}
@@ -202,7 +216,7 @@ export function OverviewPage() {
             <Empty>
               <EmptyHeader>
                 <EmptyMedia>
-                  <CrewSprite member={CHIEF_CREW} pose="idle" className="size-28" />
+                  <CrewSprite member={chiefCrew} pose="idle" className="size-28" />
                 </EmptyMedia>
                 <EmptyTitle>
                   <T>No projects yet</T>

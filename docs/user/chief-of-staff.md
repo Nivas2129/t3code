@@ -4,6 +4,18 @@ You talk to one thread, the Chief of Staff. It passes work to a lead per project
 
 When the chief or a lead has a long conversation and hears nothing for over an hour, its next turn starts a fresh session with the recent messages instead of reading everything again. The thread keeps its full history, and threads that were running when the app quit still report back.
 
+## Work and personal apart
+
+With one Chief of Staff, everything goes through one chat. To split it, choose **Add another Chief of Staff** on the Overview or in the command palette. Each has its own chat, projects, and account and model.
+
+- The faces at the top of the sidebar switch between them. The sidebar, Overview, Inbox and Live show the one you picked, and the number next to the other says how much waits for you there. Search still finds every thread.
+- The first one keeps your current chat and has every project you don't give to someone else. A project you add goes to whoever is on screen.
+- A new account applies to the chief, its leads and the threads they start from then on. A project with its own default model keeps it. Threads that already exist stay on their account.
+- Each knows only its own projects. Asked about another's, it tells you whom to ask.
+- Messages from people go to the first one.
+
+Remove one the same way: its chat is archived and its projects go back to the first.
+
 ## Overview, Inbox and Live
 
 - **Overview** shows who needs you, who is working and what finished. Choose a character to hear its result and tell it what's next.
