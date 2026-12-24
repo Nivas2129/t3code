@@ -43,8 +43,10 @@ import { needsUser, openAddPerson, peopleIn, usePeople } from "../people/usePeop
 import { Bench, stationId } from "./Bench";
 import { ChiefBar, chiefPose } from "./ChiefBar";
 import { isSameProject, pickCrew } from "./crew";
-import { CrewSprite } from "./CrewSprite";
+import { CrewFace, CrewSprite } from "./CrewSprite";
+import { bringToFront, unfold } from "./stackOrder";
 import { StationRow } from "./StationRow";
+import { cardKey, useChiefCards } from "./useChiefCards";
 import { useCrewHop } from "./useCrewHop";
 import { useQuickReplies } from "./useQuickReplies";
 
@@ -179,8 +181,12 @@ export function OverviewPage() {
   );
   const people = peopleIn(usePeople());
   const { working, done } = counts;
+  const waitingCards = useChiefCards().filter(
+    ({ threadId, needs: open }) => open !== null && threadId === chief?.id,
+  );
   const needs =
     counts.needs +
+    waitingCards.length +
     (chiefPose(chief, false) === "needs" ? 1 : 0) +
     people.reduce((count, person) => count + needsUser(person).length, 0);
   const chiefWorking = chief !== undefined && resolveThreadListRowStatus(chief) === "working";
@@ -258,6 +264,41 @@ export function OverviewPage() {
                   </p>
                 ) : null}
               </div>
+              {chief !== undefined && waitingCards.length > 0 ? (
+                <Section title={<T>From your Chief of Staff</T>}>
+                  <ul className="mt-2 flex flex-col gap-px">
+                    {waitingCards.map((card) => {
+                      const member =
+                        (card.projectId === null ? undefined : crew.get(card.projectId)) ??
+                        chiefCrew;
+                      return (
+                        <li key={card.task} className="motion-safe:animate-step-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              unfold();
+                              bringToFront({ key: cardKey(card) });
+                              void openStaff({
+                                environmentId: chief.environmentId,
+                                existing: chief.id,
+                              });
+                            }}
+                            className="group/crew -mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer text-start items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          >
+                            {member ? (
+                              <CrewFace member={member} lit className="m-0 size-8" />
+                            ) : null}
+                            <span className="shrink-0 font-medium">{card.title}</span>
+                            <span className="min-w-0 truncate text-muted-foreground">
+                              {card.line}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Section>
+              ) : null}
               {stations.needs.length > 0 ? (
                 <Section
                   title={<T>Needs you</T>}

@@ -123,7 +123,12 @@ const handlers = {
               task: input.task,
               title: input.title,
               line: input.line,
-              needsUser: input.state === "needs_user",
+              needs:
+                input.state === "needs_answer"
+                  ? "answer"
+                  : input.state === "needs_action"
+                    ? "action"
+                    : null,
               projectId: input.projectId ?? null,
               replies: input.replies ?? [],
             })
@@ -132,7 +137,11 @@ const handlers = {
       return {
         open: open
           .filter((card) => card.threadId === threadId)
-          .map(({ task, title, needsUser }) => ({ task, title, needsUser })),
+          .map(({ task, title, needs }) => ({
+            task,
+            state: needs === null ? "news" : `needs_${needs}`,
+            title,
+          })),
       };
     }),
   ),

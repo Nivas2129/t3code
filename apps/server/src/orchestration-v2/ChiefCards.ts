@@ -21,7 +21,7 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 export type NewChiefCard = Pick<
   ChiefCard,
-  "threadId" | "task" | "title" | "line" | "needsUser" | "projectId" | "replies" | "runId"
+  "threadId" | "task" | "title" | "line" | "needs" | "projectId" | "replies" | "runId"
 >;
 
 /** What the chiefs put above the user's composer. */
@@ -54,8 +54,7 @@ const Replies = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeReplies = Schema.decodeUnknownSync(Replies);
 const encodeReplies = Schema.encodeSync(Replies);
 
-interface Row extends Omit<ChiefCard, "needsUser" | "replies" | "projectId" | "messageId"> {
-  readonly needsUser: number;
+interface Row extends Omit<ChiefCard, "replies" | "projectId" | "messageId"> {
   readonly replies: string;
   readonly projectId: string | null;
   readonly messageId: string | null;
@@ -64,7 +63,7 @@ interface Row extends Omit<ChiefCard, "needsUser" | "replies" | "projectId" | "m
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.sliding<void>(1);
-  /** Runs whose chief has said what the user should see. */
+  /** Runs whose chief has said what the user should see. A finished run is reported twice. */
   const spoken = new Set<string>();
 
   // Made here rather than in a numbered migration, which would collide with upstream's next ones.
@@ -74,7 +73,7 @@ const make = Effect.gen(function* () {
       task TEXT NOT NULL,
       title TEXT NOT NULL,
       line TEXT NOT NULL,
-      needs_user INTEGER NOT NULL,
+      needs TEXT,
       project_id TEXT,
       replies TEXT NOT NULL,
       run_id TEXT NOT NULL,
@@ -89,7 +88,7 @@ const make = Effect.gen(function* () {
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
   const list = sql<Row>`
-    SELECT thread_id AS "threadId", task, title, line, needs_user AS "needsUser",
+    SELECT thread_id AS "threadId", task, title, line, needs,
       project_id AS "projectId", replies, run_id AS "runId", message_id AS "messageId",
       created_at AS "createdAt", updated_at AS "updatedAt"
     FROM chief_cards ORDER BY created_at, task
@@ -97,7 +96,6 @@ const make = Effect.gen(function* () {
     Effect.map((rows): ChiefCardList => ({
       cards: rows.map((row) => ({
         ...row,
-        needsUser: row.needsUser === 1,
         replies: decodeReplies(row.replies),
         projectId: row.projectId === null ? null : ProjectId.make(row.projectId),
         messageId: row.messageId === null ? null : MessageId.make(row.messageId),
@@ -110,13 +108,13 @@ const make = Effect.gen(function* () {
     const at = yield* now;
     yield* sql`
       INSERT INTO chief_cards (
-        thread_id, task, title, line, needs_user, project_id, replies, run_id, created_at, updated_at
+        thread_id, task, title, line, needs, project_id, replies, run_id, created_at, updated_at
       ) VALUES (
-        ${card.threadId}, ${card.task}, ${card.title}, ${card.line}, ${card.needsUser ? 1 : 0},
+        ${card.threadId}, ${card.task}, ${card.title}, ${card.line}, ${card.needs},
         ${card.projectId}, ${encodeReplies(card.replies)}, ${card.runId}, ${at}, ${at}
       )
       ON CONFLICT (thread_id, task) DO UPDATE SET
-        title = excluded.title, line = excluded.line, needs_user = excluded.needs_user,
+        title = excluded.title, line = excluded.line, needs = excluded.needs,
         project_id = COALESCE(excluded.project_id, project_id), replies = excluded.replies,
         run_id = excluded.run_id, message_id = NULL, updated_at = excluded.updated_at
     `;
@@ -149,7 +147,7 @@ const make = Effect.gen(function* () {
         AND trim(json_extract(payload_json, '$.text')) <> ''
       ORDER BY created_at DESC LIMIT 1
     `;
-    if (spoken.delete(runId)) {
+    if (spoken.has(runId)) {
       if (reply === undefined) return;
       yield* sql`UPDATE chief_cards SET message_id = ${reply.id} WHERE run_id = ${runId}`;
       return yield* changed;
@@ -170,11 +168,10 @@ const make = Effect.gen(function* () {
       threadId,
       runId,
       task: runId.slice(-60),
-      needsUser: false,
+      needs: null,
       projectId: null,
       replies: [],
     });
-    spoken.delete(runId);
     yield* sql`UPDATE chief_cards SET message_id = ${reply!.id} WHERE run_id = ${runId}`;
     yield* changed;
   }, Effect.mapError(storageError));

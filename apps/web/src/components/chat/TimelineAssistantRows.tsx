@@ -24,6 +24,7 @@ import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
+import { isHandOverNote } from "./handOverNote";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
@@ -49,9 +50,14 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
 
+  const aside =
+    ctx.threadRef != null &&
+    !row.message.streaming &&
+    isHandOverNote(readThreadTurnItems(ctx.threadRef), row.message.runId, text);
+
   return (
     <>
-      <div className="relative min-w-0 px-1 py-0.5">
+      <div className={cn("relative min-w-0 px-1 py-0.5", aside && "chat-aside")}>
         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
         <div
           data-thread-find-text="true"

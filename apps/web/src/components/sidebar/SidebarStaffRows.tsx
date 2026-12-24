@@ -1,4 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChiefCard } from "@t3tools/contracts/chiefCard";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
@@ -16,6 +18,7 @@ import { useQuietThreadShells } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { crewById } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
+import { useChiefCards } from "../overview/useChiefCards";
 import { openAddPerson, peopleIn, usePeople, needsUser } from "../people/usePeople";
 import { useSidebarMobile } from "../ui/sidebar";
 
@@ -88,6 +91,9 @@ function StaffRow(props: {
   );
 }
 
+const needingCards = (cards: ReadonlyArray<ChiefCard>, chiefId: ThreadId | undefined) =>
+  cards.filter(({ threadId, needs }) => needs !== null && threadId === chiefId).length;
+
 /** Work and personal, say: whose projects and chat the sidebar shows. */
 function ChiefSwitch() {
   const gt = useGT();
@@ -96,6 +102,10 @@ function ChiefSwitch() {
   const { chiefs, active } = useChiefs();
   const threads = useQuietThreadShells();
   const switchChief = useSwitchChief();
+  const cards = useChiefCards();
+  const waitingFor = (own: ReadonlyArray<EnvironmentThreadShell>) =>
+    resolveStaffInbox(own, { now }).focus.length +
+    own.reduce((count, { id }) => count + needingCards(cards, id), 0);
   if (chiefs.length < 2) return null;
   return (
     <ul aria-label={gt`Chiefs of Staff`} className="mb-2 grid grid-cols-2 gap-1">
@@ -104,10 +114,7 @@ function ChiefSwitch() {
         const waiting =
           chief === active
             ? 0
-            : resolveStaffInbox(
-                threads.filter((thread) => chiefOfShell(chiefs, thread) === chief),
-                { now },
-              ).focus.length;
+            : waitingFor(threads.filter((thread) => chiefOfShell(chiefs, thread) === chief));
         return (
           <li key={chief.id} className="min-w-0">
             <button
@@ -161,6 +168,7 @@ export function SidebarStaffRows(props: {
   const environmentId = chief?.environmentId ?? primaryEnvironmentId;
   const chiefCrew = useChiefCrew();
   const waiting = resolveStaffInbox(props.threads, { now }).focus.length;
+  const cardsWaiting = needingCards(useChiefCards(), chief?.id);
   const leave = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -239,7 +247,18 @@ export function SidebarStaffRows(props: {
               leave();
               void openStaffThread({ environmentId, existing: chief?.id });
             }}
-            trailing={chief ? <StaffThreadMeta thread={chief} /> : null}
+            trailing={
+              cardsWaiting > 0 ? (
+                <span className="text-xs font-semibold tabular-nums text-warning">
+                  <span className="sr-only">
+                    <T>Needs you</T>{" "}
+                  </span>
+                  {cardsWaiting}
+                </span>
+              ) : chief ? (
+                <StaffThreadMeta thread={chief} />
+              ) : null
+            }
           >
             <T>Chief of Staff</T>
           </StaffRow>

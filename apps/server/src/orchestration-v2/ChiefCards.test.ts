@@ -17,7 +17,7 @@ const card = {
   task: "store-buttons",
   title: "Approve the store buttons",
   line: "The review found nothing.",
-  needsUser: true,
+  needs: "action" as const,
   projectId: ProjectId.make("web"),
   replies: ["Merge it"],
   runId: RunId.make("run-1"),
@@ -42,12 +42,12 @@ it.effect("keeps one card per task, and since when it waits", () =>
     yield* cards.finish({ threadId, runId: card.runId });
     assert.equal((yield* cards.list).cards[0]?.messageId, MessageId.make("2"));
 
-    yield* cards.put({ ...card, title: "Merged", needsUser: false, replies: [], projectId: null });
+    yield* cards.put({ ...card, title: "Merged", needs: null, replies: [], projectId: null });
     const { cards: after } = yield* cards.list;
     assert.equal(after.length, 1);
     assert.deepInclude(after[0], {
       title: "Merged",
-      needsUser: false,
+      needs: null,
       projectId: card.projectId,
       messageId: null,
       createdAt: first!.createdAt,
@@ -87,14 +87,18 @@ it.effect("makes a card for a report the chief made none for, and for nothing el
     yield* run("settled");
     assert.isEmpty((yield* cards.list).cards);
 
+    yield* cards.finish({ threadId, runId: RunId.make("settled") });
+    assert.isEmpty((yield* cards.list).cards);
+
     yield* say("report", "report-1", "user", { text: "Done", createdBy: "agent" });
     yield* run("report");
+    yield* cards.finish({ threadId, runId: RunId.make("report") });
     const { cards: open } = yield* cards.list;
     assert.equal(open.length, 1);
     assert.deepInclude(open[0], {
       title: "The report is ready",
       line: "It has 3 pages.",
-      needsUser: false,
+      needs: null,
       messageId: MessageId.make("report-9"),
     });
   }).pipe(Effect.provide(layerTest)),

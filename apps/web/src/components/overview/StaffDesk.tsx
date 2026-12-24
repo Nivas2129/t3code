@@ -14,14 +14,13 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ArrowUpIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { useChiefProjects, useChiefThreads } from "~/hooks/useChiefs";
+import { useChiefCrew, useChiefProjects, useChiefThreads, useCrew } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { plainReply, useRunReply } from "~/hooks/useRunReply";
@@ -30,12 +29,18 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { useProject } from "~/state/entities";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 import { textDirection } from "~/textDirection";
 
 import { PersonCard } from "../people/PersonCard";
 import { peopleIn, usePeople, needsUser } from "../people/usePeople";
+import { CardStack, type StackedCard } from "./CardStack";
+import { ChiefTaskCard } from "./ChiefTaskCard";
+import { crewById, type CrewMember } from "./crew";
 import { CrewFace } from "./CrewSprite";
 import { ReplyChips } from "./ReplyChips";
+import { ReplyField, TaskCard, TaskCardArrow, taskCardTitle } from "./TaskCard";
+import { cardId, cardKey, useChiefCards } from "./useChiefCards";
 import { useOpenQuestion } from "./useOpenQuestion";
 import { useThreadCrew } from "./useThreadCrew";
 import { useWorkingWords } from "./useWorkingWords";
@@ -44,9 +49,6 @@ type OpenThread = (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 
 const ROW_LIMIT = 3;
 const DAY_MS = 86_400_000;
-
-/** What the user put off, until the app restarts. It stays in the Inbox either way. */
-const useSetAside = create<{ readonly keys: ReadonlySet<string> }>(() => ({ keys: new Set() }));
 
 /**
  * When the user answered a thread from here. Such an answer is a message to that thread, but the
@@ -64,18 +66,20 @@ interface Row {
 
 interface Answer {
   readonly thread: EnvironmentThreadShell;
+  readonly member: CrewMember | undefined;
   readonly name: string;
   readonly words: string;
 }
-const askKey = ({ thread, at }: StaffInboxEntry) => `${thread.environmentId}:${thread.id}:${at}`;
+const askKey = ({ thread, at }: Pick<StaffInboxEntry, "thread" | "at">) =>
+  `${thread.environmentId}:${thread.id}:${at}`;
+const finishedAt = (thread: EnvironmentThreadShell) =>
+  thread.latestRun?.completedAt ?? thread.updatedAt;
 
 function Ask(props: {
   readonly entry: StaffInboxEntry;
   /** What it asked in a message instead of through its question tool. */
-  readonly said?: string;
-  readonly count: number;
+  readonly said?: string | undefined;
   readonly onAnswered: (answer: Answer) => void;
-  readonly onSetAside: () => void;
   readonly onOpenThread: OpenThread;
 }) {
   const gt = useGT();
@@ -88,7 +92,7 @@ function Ask(props: {
   });
   const question = useOpenQuestion(thread);
   const send = useSendThreadMessage();
-  const [words, setWords] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
   const [sending, setSending] = useState(false);
   const name = project?.title ?? thread.title;
   const failed = props.entry.reason === "failed";
@@ -96,153 +100,87 @@ function Ask(props: {
   const byMessage = failed || props.said !== undefined;
   const options = failed ? [{ text: "continue", label: gt`Continue` }] : question.options;
   const takesWords = byMessage || question.takesWords;
-  // With no choices to tap, the field is the answer.
-  const writing = words !== null || (takesWords && options.length === 0);
   const text = failed ? (thread.runtime?.lastError ?? "") : (props.said ?? question.text ?? "");
   const answer = async (value: string, how: "option" | "words") => {
-    if (sending || value.trim() === "") return;
+    if (sending) return false;
     setSending(true);
-    const sent = byMessage
-      ? await send(threadRef, value.trim())
-      : await question.answer(value.trim(), how);
+    const sent = byMessage ? await send(threadRef, value) : await question.answer(value, how);
     setSending(false);
-    if (!sent) return;
-    setWords(null);
+    if (!sent) return false;
     if (byMessage)
       useAnswered.setState(({ at }) => ({ at: new Map(at).set(thread.id, Date.now()) }));
     const chosen = options.find((option) => option.text === value);
-    props.onAnswered({ thread, name, words: chosen?.label ?? value.trim() });
+    props.onAnswered({ thread, member, name, words: chosen?.label ?? value });
+    return true;
   };
-  const staff = isStaffThread(thread);
+  const open = () => props.onOpenThread(thread.id, thread.environmentId);
   return (
-    <section
-      aria-label={gt`${{ name }} needs you`}
-      className="rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-lg/5 motion-safe:animate-step-in"
-    >
-      <header className="flex min-w-0 items-center gap-2 text-sm">
-        {member ? <CrewFace member={member} lit className="m-0 size-7" /> : null}
-        <button
-          type="button"
-          onClick={() => props.onOpenThread(thread.id, thread.environmentId)}
-          className="group/open flex min-w-0 cursor-pointer items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <span className="shrink-0 font-medium">{name}</span>
-          {staff ? null : (
-            <span
-              className="min-w-0 truncate text-muted-foreground"
-              dir={textDirection(thread.title)}
-            >
-              {thread.title}
-            </span>
-          )}
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover/open:translate-x-0.5"
-          />
+    <TaskCard
+      label={gt`${{ name }} needs you`}
+      member={member}
+      needsUser
+      since={props.entry.at}
+      title={
+        <button type="button" onClick={open} className={taskCardTitle}>
+          {name}
+          <TaskCardArrow />
         </button>
-        <span className="ms-auto flex shrink-0 items-center gap-1">
-          {props.count > 1 ? (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              <T>
-                <Var>{props.count - 1}</Var> more after this
-              </T>
-            </span>
-          ) : null}
-          <Button
-            size="icon-xs"
-            variant="ghost-muted"
-            aria-label={gt`Not now`}
-            title={gt`Not now`}
-            onClick={props.onSetAside}
-          >
-            <XIcon />
-          </Button>
-        </span>
-      </header>
-      <div className="mt-2 max-h-64 overflow-y-auto [&_section]:border-0 [&_section]:p-0">
-        {question.approval !== undefined ? (
-          <ChildApproval
-            entry={{ thread: threadRef, title: thread.title, approval: question.approval }}
-            onOpenThread={props.onOpenThread}
-          />
-        ) : thread.pendingSubagentRequest === "approval" ? (
-          <ChildThreadApprovals threadRef={threadRef} onOpenThread={props.onOpenThread} />
-        ) : (
-          <p
-            className="max-w-[72ch] text-sm wrap-anywhere whitespace-pre-line"
-            dir={textDirection(text)}
-          >
-            {text !== "" ? (
-              text
-            ) : failed ? (
-              <T>It stopped before it was done.</T>
-            ) : (
-              <T>Waiting for your go-ahead</T>
-            )}
-          </p>
-        )}
-      </div>
-      {writing ? (
-        <form
-          className="mt-3 flex items-center gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void answer(words ?? "", "words");
-          }}
-        >
-          <Input
-            size="sm"
-            // Only a tap on "Something else" asks for the caret.
-            autoFocus={words !== null}
-            aria-label={gt`Your answer`}
+      }
+      from={isStaffThread(thread) ? undefined : thread.title}
+      actions={
+        // With no choices to tap, the field is the answer.
+        writing || (takesWords && options.length === 0) ? (
+          <ReplyField
+            autoFocus={writing}
             placeholder={gt`Answer in your own words`}
-            value={words ?? ""}
-            onChange={(event) => setWords(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              setWords(null);
-            }}
+            onSend={(words) => answer(words, "words")}
+            onCancel={() => setWriting(false)}
           />
-          <Button
-            type="submit"
-            size="icon-sm"
-            aria-label={gt`Send answer`}
-            disabled={sending || (words ?? "").trim() === ""}
-          >
-            <ArrowUpIcon />
-          </Button>
-        </form>
-      ) : question.approval === undefined && thread.pendingSubagentRequest !== "approval" ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <ReplyChips
-            replies={options}
-            threadTitle={thread.title}
-            onSend={(value) => void answer(value, "option")}
-          />
-          {takesWords ? (
-            <Button size="sm-pill" variant="ghost-muted" onClick={() => setWords("")}>
-              <T>Something else</T>
-            </Button>
+        ) : question.approval === undefined && thread.pendingSubagentRequest !== "approval" ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ReplyChips
+              replies={options}
+              threadTitle={thread.title}
+              onSend={(value) => void answer(value, "option")}
+            />
+            {takesWords ? (
+              <Button size="sm-pill" variant="ghost-muted" onClick={() => setWriting(true)}>
+                <T>Something else</T>
+              </Button>
+            ) : (
+              <Button size="sm-pill" variant="outline" onClick={open}>
+                <T context="verb, reply to an agent's question">Answer</T>
+              </Button>
+            )}
+          </div>
+        ) : null
+      }
+    >
+      {question.approval !== undefined ? (
+        <ChildApproval
+          entry={{ thread: threadRef, title: thread.title, approval: question.approval }}
+          onOpenThread={props.onOpenThread}
+        />
+      ) : thread.pendingSubagentRequest === "approval" ? (
+        <ChildThreadApprovals threadRef={threadRef} onOpenThread={props.onOpenThread} />
+      ) : (
+        <p className="max-w-[72ch] wrap-anywhere whitespace-pre-line" dir={textDirection(text)}>
+          {text !== "" ? (
+            text
+          ) : failed ? (
+            <T>It stopped before it was done.</T>
           ) : (
-            <Button
-              size="sm-pill"
-              variant="outline"
-              onClick={() => props.onOpenThread(thread.id, thread.environmentId)}
-            >
-              <T context="verb, reply to an agent's question">Answer</T>
-            </Button>
+            <T>Waiting for your go-ahead</T>
           )}
-        </div>
-      ) : null}
-    </section>
+        </p>
+      )}
+    </TaskCard>
   );
 }
 
 /** Confirms an answer where its question stood, then folds away. */
 function Answered(props: { readonly answer: Answer; readonly onDone: () => void }) {
-  const { thread, name, words } = props.answer;
-  const member = useThreadCrew(scopeThreadRef(thread.environmentId, thread.id));
+  const { member, name, words } = props.answer;
   return (
     <div
       role="status"
@@ -275,17 +213,14 @@ function Answered(props: { readonly answer: Answer; readonly onDone: () => void 
 
 /**
  * A result the chief or a lead reports on: cleared once the user has read that report. A lead that
- * ended on a question gets its answer here, as nobody would see it otherwise.
+ * ended on a question gets its answer from the stack, as nobody would see it otherwise.
  */
 function Led(props: {
   readonly result: LedResult;
-  readonly hidden: boolean;
-  readonly onAnswered: (answer: Answer) => void;
-  readonly onSetAside: (entry: StaffInboxEntry) => void;
-  readonly onOpenThread: OpenThread;
+  readonly onAsks: (key: string, question: string | null) => void;
 }) {
   const { thread, told } = props.result;
-  const at = thread.latestRun?.completedAt ?? thread.updatedAt;
+  const at = finishedAt(thread);
   const reply = useRunReply(thread);
   // A worker's question is for its lead, which the result woke.
   const asks = reply !== null && isStaffThread(thread) && endsInQuestion(reply);
@@ -298,23 +233,23 @@ function Led(props: {
   useEffect(() => {
     if (clear) onClear();
   }, [clear, onClear]);
-  if (!asks || props.hidden) return null;
-  const entry = { thread, reason: "question", at } as const;
-  return (
-    <Ask
-      entry={entry}
-      said={plainReply(
+  const question = asks
+    ? plainReply(
         reply
           .trim()
           .split(/\n{2,}/)
           .at(-1) ?? "",
-      )}
-      count={1}
-      onAnswered={props.onAnswered}
-      onSetAside={() => props.onSetAside(entry)}
-      onOpenThread={props.onOpenThread}
-    />
-  );
+      )
+    : null;
+  const key = askKey({ thread, at });
+  const onAsks = useStableCallback(props.onAsks);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- each reply loads by itself, and the stack puts all of them in one order.
+  useEffect(() => {
+    if (question === null) return;
+    onAsks(key, question);
+    return () => onAsks(key, null);
+  }, [key, question, onAsks]);
+  return null;
 }
 
 function WorkingRow(props: {
@@ -357,6 +292,38 @@ function WorkingRow(props: {
   );
 }
 
+/** Everything under way in one line, while cards have the room. */
+function StillWorking(props: { readonly rows: ReadonlyArray<Row> }) {
+  const crew = useCrew();
+  return (
+    <Link
+      to="/live"
+      className="group/crew flex h-9 min-w-0 items-center gap-2 rounded-2xl bg-background/95 px-3 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-safe:animate-step-in"
+    >
+      <span aria-hidden className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">
+        {props.rows.slice(0, ROW_LIMIT).map(({ thread, id }) => {
+          const member = crew.get(thread.projectId);
+          return member === undefined ? null : (
+            <CrewFace key={id} member={member} lit className="m-0 size-5" />
+          );
+        })}
+      </span>
+      <span className="shrink-0 font-medium tabular-nums">
+        <T>
+          <Var>{props.rows.length}</Var> still working
+        </T>
+      </span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground" dir="auto">
+        {props.rows.map(({ name }) => name).join(", ")}
+      </span>
+      <ChevronRightIcon
+        aria-hidden
+        className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover/crew:translate-x-0.5 rtl:rotate-180"
+      />
+    </Link>
+  );
+}
+
 /**
  * What the crew needs and is doing, above the composer: the user answers and follows along without
  * leaving the conversation they are in.
@@ -377,15 +344,17 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
   const projects = useChiefProjects();
   const threads = useChiefThreads();
   const people = peopleIn(usePeople());
-  const setAside = useSetAside((state) => state.keys);
+  const crew = useCrew();
+  const chiefCrew = useChiefCrew();
+  const primary = usePrimaryEnvironmentId();
+  const chiefCards = useChiefCards();
+  const [asked, setAsked] = useState<ReadonlyMap<string, string>>(new Map());
   const answeredAt = useAnswered((state) => state.at);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const beside = useRightPanelStore((state) => {
     const surface = selectActiveRightPanelSurface(state.byThreadKey, threadRef);
     return surface?.kind === "thread" ? surface.threadId : null;
   });
-  const putOff = (entry: StaffInboxEntry) =>
-    useSetAside.setState(({ keys }) => ({ keys: new Set([...keys, askKey(entry)]) }));
 
   const here = threads.find(
     (thread) =>
@@ -402,7 +371,6 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
   );
   // The question of the thread on screen stands right below and goes first.
   const busy = here?.hasPendingUserInput === true || here?.hasPendingApprovals === true;
-  const open = busy ? [] : asks.filter((entry) => !setAside.has(askKey(entry)));
   const led = resolveLedResults(
     threads.map((thread) => {
       const at = answeredAt.get(thread.id);
@@ -446,11 +414,103 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           )
           // A row keeps its place and its element, whichever thread speaks for it.
           .sort((left, right) => left.since.localeCompare(right.since));
-  const first = open[0];
-  const writer = people.find((person) => needsUser(person).some(({ id }) => !setAside.has(id)));
+  const askCard = (entry: StaffInboxEntry, said?: string): StackedCard => {
+    const { thread } = entry;
+    const project = projects.find(
+      ({ id, environmentId }) => id === thread.projectId && environmentId === thread.environmentId,
+    );
+    const key = askKey(entry);
+    return {
+      id: key,
+      key,
+      needsUser: true,
+      since: entry.at,
+      title: project?.title ?? thread.title,
+      member: thread.source.staffRole === "chief" ? chiefCrew : crew.get(thread.projectId),
+      content: <Ask entry={entry} said={said} onAnswered={setAnswer} onOpenThread={onOpenThread} />,
+    };
+  };
+  const cards: ReadonlyArray<StackedCard> = busy
+    ? []
+    : [
+        ...asks.map((entry) => askCard(entry)),
+        ...led.flatMap(({ thread }) => {
+          const at = finishedAt(thread);
+          const said = asked.get(askKey({ thread, at }));
+          return said === undefined || thread.id === here?.id || thread.id === beside
+            ? []
+            : [askCard({ thread, reason: "question", at }, said)];
+        }),
+        ...people.flatMap((person): ReadonlyArray<StackedCard> => {
+          const [first, ...more] = needsUser(person);
+          if (first === undefined) return [];
+          return [
+            {
+              id: person.id,
+              key: more.at(-1)?.id ?? first.id,
+              needsUser: true,
+              since: first.createdAt,
+              title: person.name,
+              member: crewById(person.character),
+              content: <PersonCard person={person} since={first.createdAt} />,
+            },
+          ];
+        }),
+        // The chief's cards belong to its own chat, where its words about them are.
+        ...chiefCards
+          .filter(
+            ({ threadId }) =>
+              role === "chief" && threadId === here?.id && here.environmentId === primary,
+          )
+          .map((card): StackedCard => {
+            const member =
+              (card.projectId === null ? undefined : crew.get(card.projectId)) ?? chiefCrew;
+            return {
+              id: cardId(card),
+              key: cardKey(card),
+              needsUser: card.needs !== null,
+              since: card.createdAt,
+              title: card.title,
+              member,
+              content: (
+                <ChiefTaskCard
+                  threadRef={threadRef}
+                  card={card}
+                  member={member}
+                  onAnswered={(words) =>
+                    here && setAnswer({ thread: here, member, name: card.title, words })
+                  }
+                />
+              ),
+            };
+          }),
+      ];
   return (
-    <div data-staff-desk className="flex flex-col gap-2 not-empty:pb-2">
-      {rows.length > 0 ? (
+    <div
+      data-staff-desk
+      className="relative isolate flex flex-col gap-2 has-[>:not([data-card-stage],.sr-only)]:pb-2"
+    >
+      {led.map((result) => (
+        <Led
+          key={askKey({ thread: result.thread, at: finishedAt(result.thread) })}
+          result={result}
+          onAsks={(key, question) =>
+            setAsked((old) => {
+              const next = new Map(old);
+              if (question === null) next.delete(key);
+              else next.set(key, question);
+              return next;
+            })
+          }
+        />
+      ))}
+      {answer === null ? null : (
+        <Answered key={answer.thread.id} answer={answer} onDone={() => setAnswer(null)} />
+      )}
+      <CardStack cards={cards} />
+      {rows.length === 0 ? null : rows.length > 1 && cards.length > 0 ? (
+        <StillWorking rows={rows} />
+      ) : (
         <ul className="rounded-2xl bg-background/95 p-1">
           {rows.slice(0, ROW_LIMIT).map(({ thread, name, id }) => (
             <WorkingRow
@@ -477,64 +537,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
             </li>
           ) : null}
         </ul>
-      ) : null}
-      {answer === null ? null : (
-        <Answered key={answer.thread.id} answer={answer} onDone={() => setAnswer(null)} />
       )}
-      {led.map((result) => {
-        const { thread } = result;
-        const key = `${thread.environmentId}:${thread.id}:${thread.latestRun?.completedAt}`;
-        // One question at a time.
-        const hidden =
-          busy ||
-          first !== undefined ||
-          thread.id === here?.id ||
-          thread.id === beside ||
-          setAside.has(key);
-        return (
-          <Led
-            key={key}
-            result={result}
-            hidden={hidden}
-            onAnswered={setAnswer}
-            onSetAside={putOff}
-            onOpenThread={onOpenThread}
-          />
-        );
-      })}
-      {first !== undefined ? (
-        <Ask
-          key={askKey(first)}
-          entry={first}
-          count={open.length}
-          onAnswered={setAnswer}
-          onSetAside={() => putOff(first)}
-          onOpenThread={onOpenThread}
-        />
-      ) : writer !== undefined && !busy ? (
-        <PersonCard
-          key={writer.id}
-          person={writer}
-          onSetAside={() =>
-            useSetAside.setState(({ keys }) => ({
-              keys: new Set([...keys, ...needsUser(writer).map(({ id }) => id)]),
-            }))
-          }
-        />
-      ) : asks.length > 0 && !busy ? (
-        <span className="self-center">
-          <Button
-            size="sm-pill"
-            variant="outline"
-            onClick={() => useSetAside.setState({ keys: new Set() })}
-          >
-            <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-            <T>
-              <Var>{asks.length}</Var> waiting for you
-            </T>
-          </Button>
-        </span>
-      ) : null}
     </div>
   );
 }

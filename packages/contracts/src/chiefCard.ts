@@ -14,8 +14,8 @@ export const ChiefCard = Schema.Struct({
   task: ChiefCardTask,
   title: Schema.String,
   line: Schema.String,
-  /** Only the user can move it forward. Otherwise it is news. */
-  needsUser: Schema.Boolean,
+  /** What only the user can give to move it forward: their word, or something they do. Null: news. */
+  needs: Schema.NullOr(Schema.Literals(["answer", "action"])),
   /** Whose lead brings it. */
   projectId: Schema.NullOr(ProjectId),
   /** What the user would likely say to it, sent as typed. */

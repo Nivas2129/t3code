@@ -71,12 +71,13 @@ const OverviewTool = Tool.make("t3_overview", {
 
 const CardTool = Tool.make("t3_card", {
   description:
-    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_user`: only they can move it on. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card.",
+    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_answer`: only their word moves it on. `needs_action`: only something they do. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card.",
   parameters: Schema.Struct({
     task: ChiefCardTask.annotate({ description: "Short name of the task, kept for its life." }),
-    state: Schema.Literals(["needs_user", "news", "settled"]),
+    state: Schema.Literals(["needs_answer", "needs_action", "news", "settled"]),
     title: TrimmedNonEmptyString.check(Schema.isMaxLength(140)).annotate({
-      description: "What they must do, or what happened, in under 60 characters. No Markdown.",
+      description:
+        "What they must say or do, or what happened, in under 60 characters. No Markdown, no project name: the card shows that.",
     }),
     line: Schema.Trim.check(Schema.isMaxLength(400)).annotate({
       description: "What they need to know for it, in under 160 characters. No Markdown.",
@@ -91,7 +92,7 @@ const CardTool = Tool.make("t3_card", {
   success: Schema.Struct({
     /** Every card the user still has from this chief. */
     open: Schema.Array(
-      Schema.Struct({ task: Schema.String, title: Schema.String, needsUser: Schema.Boolean }),
+      Schema.Struct({ task: Schema.String, state: Schema.String, title: Schema.String }),
     ),
   }),
   failure: OrchestratorMcpFailure,
