@@ -6,15 +6,20 @@ import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSche
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { HandOver } from "@t3tools/contracts/handOver";
 import { REQUEST_STOPPED_BY_USER_REASON } from "@t3tools/contracts/orchestrationV2";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCrew } from "~/hooks/useChiefs";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import { useProject, useQuietThreadShells } from "~/state/entities";
+import { useEnvironmentQueryData } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
@@ -116,6 +121,9 @@ function Line(props: {
         {kind === "queued" || kind === "stopped" ? null : (
           <Took from={props.handOver.askedAt} to={kind === "done" ? at : null} />
         )}
+        {kind !== "done" || props.handOver.workerIds.length === 0 ? null : (
+          <Cost environmentId={thread.environmentId} threadIds={props.handOver.workerIds} />
+        )}
       </button>
       {moving.length === 0 ? null : <Stop name={name} threads={moving} />}
     </li>
@@ -152,6 +160,30 @@ function Took(props: { readonly from: string; readonly to: string | null }) {
         </T>
       )}
     </span>
+  );
+}
+
+function Cost(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadIds: ReadonlyArray<ThreadId>;
+}) {
+  const locale = useFormattingLocale();
+  const costs = useEnvironmentQueryData(
+    serverEnvironment.threadCosts({
+      environmentId: props.environmentId,
+      input: { threadIds: props.threadIds },
+    }),
+  );
+  if (costs === null || costs.costUsd === null || costs.costUsd < 0.01) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="shrink-0 tabular-nums" />}>
+        {formatUsd(costs.costUsd, locale)}
+      </TooltipTrigger>
+      <TooltipPopup>
+        <T>What the work cost at API prices. A subscription may already cover it.</T>
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 

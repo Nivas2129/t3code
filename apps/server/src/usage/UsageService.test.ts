@@ -579,6 +579,53 @@ describe("UsageService", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "prices a session with its subagents once, and a fork only from where it split off",
+    () =>
+      Effect.gen(function* () {
+        const { home, transcript, settings } = yield* setup;
+        const directory = NodePath.dirname(transcript);
+        const at = (hour: number, id: string) =>
+          `${JSON.stringify({
+            type: "assistant",
+            timestamp: `2026-08-01T${hour}:00:00Z`,
+            requestId: `req_${id}`,
+            sessionId: "any",
+            message: { id: `msg_${id}`, model: "claude-fable-5", usage: { output_tokens: 1_000 } },
+          })}\n`;
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(NodePath.join(directory, "asked.jsonl"), at(10, "own"));
+          await NodeFSP.mkdir(NodePath.join(directory, "asked", "subagents"), { recursive: true });
+          await NodeFSP.writeFile(
+            NodePath.join(directory, "asked", "subagents", "agent-1.jsonl"),
+            at(10, "own") + at(11, "helper"),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(directory, "fork.jsonl"),
+            at(10, "before") + at(12, "after"),
+          );
+          await NodeFSP.writeFile(NodePath.join(directory, "other.jsonl"), at(10, "other"));
+        });
+        yield* Effect.gen(function* () {
+          const usage = yield* UsageService.make;
+          const costs = yield* usage.readSessionCosts(
+            new Map([
+              ["asked", { helper: false, sinceMs: 0 }],
+              ["fork", { helper: true, sinceMs: Date.parse("2026-08-01T11:30:00Z") }],
+            ]),
+          );
+          assert.closeTo(costs.costUsd ?? 0, 0.15, 1e-9);
+          assert.closeTo(costs.helpersUsd, 0.1, 1e-9);
+          assert.strictEqual(costs.helpers, 2);
+          assert.isFalse(costs.partial);
+        }).pipe(
+          Effect.provide(
+            layerService({ prefix: "costs", home, settings, ratesDocument: COPY_RATES }),
+          ),
+        );
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("counts Codex samples once across refreshes, native copies, and cache restarts", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;

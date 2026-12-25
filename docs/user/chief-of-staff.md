@@ -35,6 +35,21 @@ Under the chief's reply, a line for each project it passed your message to says 
 
 Long replies show the answer first; **Show the rest** opens the details. **Say it simply** under a long reply asks for it again in short, everyday words.
 
+## What work costs
+
+A finished line under the chief's reply shows how long the work took and what it cost. In any chat, the details panel has a **Cost** row with the share its helpers used; choose what the panel shows to hide it. Both use the providers' API prices, so a subscription may already cover it. They count accounts you allowed [usage](./usage.md) to read, and leave out what the chief and the lead themselves used. A lead's or chief's own chat shows theirs.
+
+With Claude, two things keep the cost down:
+
+- A lead gives routine work, such as small exact edits, copy, look-ups and running checks, to a worker on Sonnet. Features, unclear bugs, design, reviews, and anything about money, sign-in or data stay on the lead's own model. A model you name always wins.
+- The helpers a thread starts run on Sonnet too, unless it picks a stronger model for a review or a hard problem.
+
+To use Haiku instead, or keep everything on the thread's model, change **Model for helpers and routine work** in the Claude instance under **Settings → Providers**.
+
+## Skills for a job
+
+If you have the pstack plugin in Claude Code, a lead can have a worker follow one of its skills when it fits the job, such as `tdd` for a bug a small test can show, or `interrogate` for a hard look at a risky change. Name one in your message to have it used.
+
 ## What the chief remembers
 
 Tell the chief a rule once, such as "pull requests in shop always go into staging" or "never message me on weekends". It writes the rule in its notebook and shows **Noted** under its reply, with **Undo** if it got that wrong. The notebook stays when the conversation is shortened or starts over.

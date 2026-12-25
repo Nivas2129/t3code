@@ -232,6 +232,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsCreateFromThread]: "orchestration",
   [WS_METHODS.threadsMoveWorkspace]: "orchestration",
   [WS_METHODS.threadsEnsureStaff]: "orchestration",
+  [WS_METHODS.threadsCosts]: "server",
   [WS_METHODS.threadsPromptHabits]: "orchestration",
   [WS_METHODS.threadsRunReply]: "orchestration",
   [WS_METHODS.threadsRunLog]: "orchestration",

@@ -39,6 +39,7 @@ Add a second Claude instance with **Add provider** in **Settings → Providers**
 
 ## Steering, usage limits, and tasks
 
+- **Subagents**: A thread's own subagents run on Sonnet when the thread is on a more expensive model, unless Claude picks another for one of them. Change this with **Model for helpers and routine work** in the instance's settings. `CLAUDE_CODE_SUBAGENT_MODEL` in **Environment variables** or in Claude's settings wins.
 - **Steering**: When you steer, T3 immediately asks Claude to move eligible shell commands and subagents to the background. Claude can then read your message while the work continues. Other tools may need to finish first. If Claude exits or drops the message, T3 queues it for the next turn.
 - **Usage limits**: Mid-turn limit hits display the window and reset time; Claude holds the turn until reset, or you can stop and resume later.
 - **Task lists**: Add `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the instance's **Environment → Variables** to show Claude's task list progress in web and desktop threads.

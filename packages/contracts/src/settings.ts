@@ -905,6 +905,14 @@ const InstanceIdleCompaction = Schema.Literals(
   INSTANCE_IDLE_COMPACTION_MODES.map((mode) => mode.value),
 );
 
+const CLAUDE_HELPER_MODELS = [
+  { value: "sonnet", label: "Sonnet" },
+  { value: "haiku", label: "Haiku" },
+  { value: "same", label: "Same as the thread" },
+] as const satisfies ReadonlyArray<ProviderSettingsFormOption>;
+const ClaudeHelperModel = Schema.Literals(CLAUDE_HELPER_MODELS.map((model) => model.value));
+export type ClaudeHelperModel = typeof ClaudeHelperModel.Type;
+
 export const ClaudeSettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
@@ -969,9 +977,29 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    helperModel: ClaudeHelperModel.pipe(
+      Schema.withDecodingDefault(Effect.succeed("sonnet" as const)),
+      Schema.annotateKey({
+        title: "Model for helpers and routine work",
+        description:
+          "What a thread's own subagents run on, and what a project's lead gives routine work to. Hard work and reviews stay on the thread's model.",
+        providerSettingsForm: {
+          control: "select",
+          options: CLAUDE_HELPER_MODELS,
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
   },
   {
-    order: ["binaryPath", "homePath", "autoCompactWindow", "idleCompaction", "launchArgs"],
+    order: [
+      "binaryPath",
+      "homePath",
+      "helperModel",
+      "autoCompactWindow",
+      "idleCompaction",
+      "launchArgs",
+    ],
   },
 );
 export type ClaudeSettings = typeof ClaudeSettings.Type;

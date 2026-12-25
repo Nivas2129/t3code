@@ -457,6 +457,7 @@ import {
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import { ThreadCosts, ThreadCostsInput } from "./threadCosts.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -583,6 +584,7 @@ export const WS_METHODS = {
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsEnsureStaff: "threads.ensureStaff",
+  threadsCosts: "threads.costs",
   threadsPromptHabits: "threads.promptHabits",
   threadsRunReply: "threads.runReply",
   threadsRunLog: "threads.runLog",
@@ -1922,6 +1924,12 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsThreadsCostsRpc = Rpc.make(WS_METHODS.threadsCosts, {
+  payload: ThreadCostsInput,
+  success: ThreadCosts,
+  error: Schema.Union([EnvironmentAuthorizationError, UsageReadError]),
+});
+
 const WsThreadsEnsureStaffRpc = Rpc.make(WS_METHODS.threadsEnsureStaff, {
   payload: StaffThreadEnsureInput,
   success: StaffThreadEnsureResult,
@@ -3109,6 +3117,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsThreadsEnsureStaffRpc,
+  WsThreadsCostsRpc,
   WsThreadsPromptHabitsRpc,
   WsThreadsRunReplyRpc,
   WsThreadsRunLogRpc,

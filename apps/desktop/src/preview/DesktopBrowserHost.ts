@@ -40,6 +40,8 @@ const LEAVE_METHODS = new Set(["Page.navigate", "Page.navigateToHistoryEntry", "
 const ANNOTATING_MESSAGE =
   "This page is being annotated in the desktop app. Input resumes when the annotation ends.";
 const FOCUS_IDLE = "5 seconds";
+/** Hiding a page slows its timers, but its workers and message loops run on at full speed. */
+const HIDDEN_REST = "5 minutes";
 /** How long a screenshot waits for the client to draw its guest at full detail. */
 const CAPTURE_DRAW_WAIT = "1 second";
 /** Most waits settle within a frame or two of this, so a quick one is never prodded. */
@@ -187,6 +189,9 @@ interface AttachedTab {
    */
   agentUsed: boolean;
   focusReleasing: boolean;
+  /** Chromium holds the page still, workers included, until it is shown or driven again. */
+  frozen: boolean;
+  resting: Fiber.Fiber<void> | null;
   /** The sessions sharing the guest's one Chromium screencast; it stops with the last of them. */
   readonly screencasts: Map<string | undefined, { started: boolean; pending: number }>;
   readonly onMessage: (
@@ -368,6 +373,41 @@ export const make = Effect.gen(function* () {
         if (tab.focusChange === change) tab.focusChange = null;
       });
     tab.focusChange = change;
+  };
+
+  const setFrozen = (tab: AttachedTab, frozen: boolean) => {
+    if (tab.frozen === frozen) return;
+    tab.frozen = frozen;
+    void tab.debuggee.debugger
+      .sendCommand("Page.setWebLifecycleState", { state: frozen ? "frozen" : "active" })
+      .catch(() => undefined);
+  };
+
+  const restHidden = Effect.fnUntraced(function* (tab: AttachedTab) {
+    const id = keyOf(tab.key);
+    while (true) {
+      yield* Effect.sleep(HIDDEN_REST);
+      if (
+        tab.focusEmulated ||
+        tab.painting ||
+        tab.screencasts.size > 0 ||
+        recordingTabs.has(id) ||
+        tab.debuggee.webContents.isCurrentlyAudible()
+      ) {
+        continue;
+      }
+      setFrozen(tab, true);
+      return;
+    }
+  });
+
+  /** The page was used, shown or hidden: it runs, and rests only after a while hidden and unused. */
+  const keepAwake = (tab: AttachedTab) => {
+    setFrozen(tab, false);
+    if (tab.resting) runFork(Fiber.interrupt(tab.resting));
+    const id = keyOf(tab.key);
+    tab.resting =
+      tabs.get(id) === tab && shownTabs.get(id) === false ? runFork(restHidden(tab)) : null;
   };
 
   // Emulating the size through the debugger lays the page out but leaves the guest's surface, and
@@ -691,6 +731,7 @@ export const make = Effect.gen(function* () {
     const relay: CdpRelayConnection = createCdpRelayConnection(
       {
         send: (method, params, sessionId, owner, received) => {
+          keepAwake(tab);
           // A child session's screencast is not the page's, such as a late one on a detached session.
           const stream =
             sessionId === undefined && method === "Page.startScreencast"
@@ -863,6 +904,7 @@ export const make = Effect.gen(function* () {
     const tab = tabs.get(id);
     if (!tab) return;
     tabs.delete(id);
+    keepAwake(tab);
     const announced = tab.stopWaiting === null;
     tab.stopWaiting?.();
     tab.relay = null;
@@ -912,6 +954,8 @@ export const make = Effect.gen(function* () {
       painting: false,
       agentUsed: false,
       focusReleasing: false,
+      frozen: false,
+      resting: null,
       screencasts: new Map(),
       onMessage: (_event, method, params, sessionId) => {
         if (method === "Page.downloadWillBegin") {
@@ -969,6 +1013,8 @@ export const make = Effect.gen(function* () {
       // A screenshot pending when the page loads a new document, a reload included, can
       // stay unanswered. A crashed page lands here once it reloads, well after its renderer died.
       onNewDocument: () => {
+        tab.frozen = false;
+        keepAwake(tab);
         // Before the next screenshot starts, so its own holds survive.
         tab.capturing.clear();
         dropFocusHolds(tab);
@@ -979,6 +1025,7 @@ export const make = Effect.gen(function* () {
       stopWaiting: null,
     };
     tabs.set(id, tab);
+    keepAwake(tab);
     debuggee.debugger.on("message", tab.onMessage);
     debuggee.webContents.on("did-navigate", tab.onNewDocument);
     debuggee.webContents.on("will-prevent-unload", tab.onPreventUnload);
@@ -1027,13 +1074,13 @@ export const make = Effect.gen(function* () {
 
   const setShown = (key: DesktopBrowserTabKey, shown: boolean | undefined) => {
     const id = keyOf(key);
-    if (shown === undefined) {
-      shownTabs.delete(id);
-      return;
-    }
     if (shownTabs.get(id) === shown) return;
-    shownTabs.set(id, shown);
-    if (tabs.get(id)?.stopWaiting === null) emit({ type: "shown", ...key, shown });
+    if (shown === undefined) shownTabs.delete(id);
+    else shownTabs.set(id, shown);
+    const tab = tabs.get(id);
+    if (tab) keepAwake(tab);
+    if (shown === undefined) return;
+    if (tab?.stopWaiting === null) emit({ type: "shown", ...key, shown });
   };
 
   const setRecording = (key: DesktopBrowserTabKey, recording: boolean) => {
@@ -1041,7 +1088,9 @@ export const make = Effect.gen(function* () {
     if (recordingTabs.has(id) === recording) return;
     if (recording) recordingTabs.add(id);
     else recordingTabs.delete(id);
-    if (tabs.get(id)?.stopWaiting === null) emit({ type: "recording", ...key, recording });
+    const tab = tabs.get(id);
+    if (tab) keepAwake(tab);
+    if (tab?.stopWaiting === null) emit({ type: "recording", ...key, recording });
   };
 
   const setCaptureDrawn = (key: DesktopBrowserTabKey, drawn: boolean | undefined) => {

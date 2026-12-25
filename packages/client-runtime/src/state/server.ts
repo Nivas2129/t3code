@@ -1654,6 +1654,19 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverGetProviderRuntimeModeLimits,
       staleTimeMs: 5_000,
     }),
+    threadCosts: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:thread-costs",
+      tag: WS_METHODS.threadsCosts,
+      staleTimeMs: 60_000,
+    }),
+    /** For a chat on screen, whose cost grows while it works. */
+    liveThreadCosts: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:thread-costs:live",
+      tag: WS_METHODS.threadsCosts,
+      staleTimeMs: 30_000,
+      refreshIntervalMs: 30_000,
+      idleTtlMs: 0,
+    }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",
       tag: WS_METHODS.serverGetTraceDiagnostics,

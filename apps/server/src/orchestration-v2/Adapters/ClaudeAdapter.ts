@@ -219,6 +219,11 @@ import {
 } from "../../provider/Drivers/ClaudeExecutable.ts";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
 import {
+  claudeHelperModel,
+  helperModelInstructions,
+  leadDelegationInstructions,
+} from "../../provider/claudeDelegation.ts";
+import {
   hasClaudeInChromeExtension,
   readClaudeInChromeDefaultEnabled,
 } from "../../provider/Drivers/ClaudeChrome.ts";
@@ -2740,9 +2745,13 @@ function claudeLiveSelectionFlagSettings(
 // connect, and Claude Code tells the agent they disconnected. Explicit instance values still win.
 export function claudeQueryEnvironment(
   environment: NodeJS.ProcessEnv,
-  appThread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
+  appThread: Pick<
+    OrchestrationV2AppThread,
+    "lineage" | "delegatedFrom" | "launchedFrom" | "staffRole"
+  >,
   subagentPromptCacheTtl: "5m" | "1h" | undefined,
   resume = false,
+  helperModel?: ReturnType<typeof claudeHelperModel>,
 ): NodeJS.ProcessEnv {
   const promptCacheTtl =
     appThread.lineage.relationshipToParent === "subagent" &&
@@ -2751,12 +2760,24 @@ export function claudeQueryEnvironment(
       ? subagentPromptCacheTtl
       : undefined;
   const blockingMcpConnect = resume && environment.MCP_CONNECTION_NONBLOCKING === undefined;
-  // The Artifact tools cost a child about 8k tokens per request, and its parent can publish for it.
   // Windows reads names in any case, so any spelling is the user's choice.
-  const withoutArtifacts =
-    isDelegatedAppThread(appThread) &&
-    !Object.keys(environment).some((name) => name.toUpperCase() === "CLAUDE_CODE_ARTIFACT");
-  if (promptCacheTtl === undefined && !blockingMcpConnect && !withoutArtifacts) {
+  const unset = (name: string) =>
+    !Object.keys(environment).some((key) => key.toUpperCase() === name);
+  // The Artifact tools cost a child about 8k tokens per request, and its parent can publish for it.
+  const withoutArtifacts = isDelegatedAppThread(appThread) && unset("CLAUDE_CODE_ARTIFACT");
+  const shortSkillList = isWorkerThread(appThread) && unset("SLASH_COMMAND_TOOL_CHAR_BUDGET");
+  // Only the default: a model Claude names for one subagent, or its definition's, still wins.
+  const cheaperHelpers =
+    helperModel !== undefined &&
+    appThread.staffRole === undefined &&
+    unset("CLAUDE_CODE_SUBAGENT_MODEL");
+  if (
+    promptCacheTtl === undefined &&
+    !blockingMcpConnect &&
+    !withoutArtifacts &&
+    !shortSkillList &&
+    !cheaperHelpers
+  ) {
     return environment;
   }
   return {
@@ -2764,8 +2785,27 @@ export function claudeQueryEnvironment(
     ...(promptCacheTtl === undefined ? {} : { CLAUDE_CODE_PROMPT_CACHE_TTL: promptCacheTtl }),
     ...(blockingMcpConnect ? { MCP_CONNECTION_NONBLOCKING: "0" } : {}),
     ...(withoutArtifacts ? { CLAUDE_CODE_ARTIFACT: "0" } : {}),
+    ...(shortSkillList ? { SLASH_COMMAND_TOOL_CHAR_BUDGET: WORKER_SKILL_LIST_CHARS } : {}),
+    ...(cheaperHelpers ? { CLAUDE_CODE_SUBAGENT_MODEL: helperModel } : {}),
   };
 }
+
+/** An agent started it, so its brief says what it needs. A thread the user opened keeps everything. */
+const isWorkerThread = (
+  thread: Pick<
+    OrchestrationV2AppThread,
+    "lineage" | "delegatedFrom" | "launchedFrom" | "staffRole"
+  >,
+) =>
+  thread.staffRole === undefined && (thread.launchedFrom != null || isDelegatedAppThread(thread));
+
+/**
+ * Every skill stays listed by name; the least used ones lose their description. A worker and each of
+ * its subagents otherwise start with up to 10k tokens of them.
+ */
+const WORKER_SKILL_LIST_CHARS = "12000";
+/** 2.6k tokens in each worker. T3 Code schedules on its own, and shows no findings list. */
+const TOOLS_WORKERS_LEAVE = ["ScheduleWakeup", "ReportFindings"];
 
 // Claude Code's auto tool search sends every MCP schema in full while they fit under a share of the
 // context window, which T3's tools do on 1M models. auto:0 already means on and auto:100 off.
@@ -2917,6 +2957,10 @@ export function makeClaudeQueryOptions(input: {
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
   readonly staffRole?: ProviderAdapter.ProviderAdapterRuntimePolicy["staffRole"];
+  /** Started by an agent rather than the user. */
+  readonly worker?: boolean;
+  /** A lead's choices for the workers it starts. */
+  readonly delegationInstructions?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3074,11 +3118,14 @@ export function makeClaudeQueryOptions(input: {
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
     ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
-    ...(input.disallowedTools === undefined && input.staffRole === undefined
+    ...(input.disallowedTools === undefined &&
+    input.staffRole === undefined &&
+    input.worker !== true
       ? {}
       : {
           disallowedTools: [
             ...(input.disallowedTools ?? []),
+            ...(input.worker === true ? TOOLS_WORKERS_LEAVE : []),
             // The user cannot see a delegated task under its project.
             ...(input.staffRole === undefined
               ? []
@@ -3129,6 +3176,9 @@ export function makeClaudeQueryOptions(input: {
           },
         }) +
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
+          helperModelInstructions(
+            input.staffRole === undefined ? environment?.CLAUDE_CODE_SUBAGENT_MODEL : undefined,
+          ) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
             : t3CodeOrchestrationInstructions({
@@ -3140,6 +3190,7 @@ export function makeClaudeQueryOptions(input: {
               (deviceInstructions
                 ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
                 : "")),
+        ...(input.delegationInstructions ? [input.delegationInstructions] : []),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -16587,7 +16638,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
                 : undefined,
               shouldResume,
+              claudeHelperModel(adapterOptions.settings, turnInput.modelSelection.model),
             ),
+            worker: isWorkerThread(turnInput.appThread),
+            ...(turnInput.runtimePolicy.staffRole === "lead"
+              ? {
+                  delegationInstructions: leadDelegationInstructions({
+                    instanceId: adapterOptions.instanceId,
+                    model: turnInput.modelSelection.model,
+                    settings: adapterOptions.settings,
+                    catalog,
+                    skills: [...(yield* userInvocableSkills(turnInput.runtimePolicy.cwd)).values()],
+                  }),
+                }
+              : {}),
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
             ...(mcpOverrides.allowedTools === undefined
               ? {}

@@ -20,6 +20,7 @@ import {
   UsageSummary,
   UsageReadError,
 } from "@t3tools/contracts/usage";
+import type { ThreadCosts } from "@t3tools/contracts/threadCosts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -66,6 +67,7 @@ import {
   createOverrideRateTable,
   isUnlistedModel,
   parseRateTable,
+  priceUsageWithCacheSavings,
   type RateTable,
   sameRateTable,
 } from "./usagePricing.ts";
@@ -341,8 +343,26 @@ export class UsageService extends Context.Service<
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
+    /** What these provider sessions cost together, by the native ids their transcripts carry. */
+    readonly readSessionCosts: (
+      sessions: ReadonlyMap<string, SessionUse>,
+    ) => Effect.Effect<ThreadCosts, UsageReadError>;
   }
 >()("t3/usage/UsageService") {}
+
+export interface SessionUse {
+  /** Another thread delegated this one. */
+  readonly helper: boolean;
+  /** Leaves out usage from before this time. */
+  readonly sinceMs: number;
+}
+
+const SESSION_LISTING_TTL_MS = 5_000;
+/** Claude names a session's file or folder after it; Codex ends the file name with its id. */
+const sessionNames = (segment: string) => {
+  const name = segment.replace(/\.jsonl(\.zst)?$/, "");
+  return [name, name.slice(-36)];
+};
 
 export const make = Effect.gen(function* () {
   const serviceScope = yield* Effect.scope;
@@ -2678,7 +2698,114 @@ export const make = Effect.gen(function* () {
     return summary;
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  // A chat can show many costs at once, and each would list every transcript again.
+  const listSessionFiles = yield* Effect.cachedWithTTL(
+    Effect.gen(function* () {
+      const { dirs } = yield* resolveTranscriptDirs(yield* readSettings, 0, false);
+      const listings = yield* Effect.forEach(dirs, (source) =>
+        Effect.promise(() =>
+          listTranscriptFiles(
+            source.transcriptDirs,
+            0,
+            source.fileName === undefined ? undefined : { fileName: source.fileName },
+          ),
+        ).pipe(Effect.map(({ files }) => files.map((file) => ({ source, file })))),
+      );
+      return listings.flat();
+    }).pipe(Effect.provideContext(readerContext)),
+    SESSION_LISTING_TTL_MS,
+  );
+
+  const readSessionCosts = Effect.fn("UsageService.readSessionCosts")(function* (
+    sessions: ReadonlyMap<string, SessionUse>,
+  ) {
+    const [settings, listed] = yield* Effect.all(
+      [readSettings, listSessionFiles, ensureScanCacheLoaded, ensureRates(false)],
+      { concurrency: "unbounded" },
+    );
+    const files = listed.flatMap(({ source, file }) => {
+      const segments = file.path.split(path.sep);
+      const at = segments.findIndex((segment) =>
+        sessionNames(segment).some((name) => sessions.has(name)),
+      );
+      const session = sessionNames(segments[at] ?? "").flatMap(
+        (name) => sessions.get(name) ?? [],
+      )[0];
+      return session === undefined
+        ? []
+        : // A file inside the session's own folder is a subagent of it.
+          [{ source, file, session, helper: session.helper || at < segments.length - 1 }];
+    });
+    const coldReadOwner = { token: {}, paths: [] as string[] };
+    const read = yield* Effect.forEach(
+      // Own files first: a subagent that starts from its parent's context repeats some of it.
+      files.toSorted((left, right) => Number(left.helper) - Number(right.helper)),
+      ({ source, file, session, helper }) =>
+        readFileRecords(
+          file.path,
+          file.size,
+          file.mtimeMs,
+          source.provider,
+          source.format,
+          coldReadOwner,
+        ).pipe(
+          Effect.map(({ records, update }) => {
+            if (update !== undefined && fileCache.get(file.path) === update.replaces) {
+              setFileCache(file.path, {
+                ...update.entry,
+                records: correctedBatch(update.entry.records),
+                tailRecords: correctedBatch(update.entry.tailRecords),
+              });
+              cacheDirty = true;
+            }
+            return { records, session, helper };
+          }),
+        ),
+      { concurrency: TRANSCRIPT_READ_CONCURRENCY },
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          for (const filePath of coldReadOwner.paths)
+            if (coldReads.get(filePath)?.owner === coldReadOwner.token) coldReads.delete(filePath);
+        }),
+      ),
+    );
+    const priceOverrides = createOverrideRateTable(settings.usagePriceOverrides);
+    const modelAliases = resolveModelAliases(settings.usageModelAliases);
+    const counted = new Set<string>();
+    let ownUsd = 0;
+    let helpersUsd = 0;
+    let helpers = 0;
+    let priced = false;
+    let partial = false;
+    for (const { records, session, helper } of read) {
+      if (helper) helpers += 1;
+      for (const record of records) {
+        if (record.timestampMs < session.sinceMs) continue;
+        if (record.dedupeKey !== null) {
+          if (counted.has(record.dedupeKey)) continue;
+          counted.add(record.dedupeKey);
+        }
+        const { costUsd, costSource } = priceUsageWithCacheSavings(
+          rates,
+          { ...correctedRecord(record), model: modelAliases.get(record.model) ?? record.model },
+          priceOverrides,
+        );
+        if (costSource === "unpriced") partial = true;
+        else priced = true;
+        if (helper) helpersUsd += costUsd;
+        else ownUsd += costUsd;
+      }
+    }
+    return {
+      costUsd: priced ? ownUsd + helpersUsd : null,
+      helpersUsd,
+      helpers,
+      partial,
+    } satisfies ThreadCosts;
+  });
+
+  return { readSummary, refreshRates, awaitPersisted, readSessionCosts } as const;
 });
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));

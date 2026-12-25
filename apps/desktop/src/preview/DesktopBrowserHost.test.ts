@@ -60,6 +60,7 @@ const makeDebuggee = (
     readonly deferFocus?: boolean;
     /** The guest is still loading its first page. */
     readonly loading?: boolean;
+    readonly audible?: () => boolean;
     /** Like a guest of a hidden window: it answers a capture only once Electron captures it. */
     readonly drawsOnlyWhenCaptured?: () => boolean;
     /** Electron's capture of this guest never settles. */
@@ -78,6 +79,7 @@ const makeDebuggee = (
   const rejects: Array<() => void> = [];
   const sendWaiters: Array<() => void> = [];
   const focusEmulation: Array<boolean> = [];
+  const lifecycle: Array<string | undefined> = [];
   const focusEmulationCalls: Array<{
     readonly enabled: boolean;
     readonly sessionId: string | undefined;
@@ -85,7 +87,7 @@ const makeDebuggee = (
   const debuggee = Object.assign(emitter, {
     sendCommand: (
       method: string,
-      params?: { id?: number; enabled?: boolean },
+      params?: { id?: number; enabled?: boolean; state?: string },
       sessionId?: string,
     ) =>
       new Promise((resolve, reject) => {
@@ -102,6 +104,11 @@ const makeDebuggee = (
           focusEmulationCalls.push({ enabled: params?.enabled === true, sessionId });
           if (options.deferFocus) focusChanges.push(() => resolve({}));
           else resolve({});
+          return;
+        }
+        if (method === "Page.setWebLifecycleState") {
+          lifecycle.push(params?.state);
+          resolve({});
           return;
         }
         const answer = options.answer?.(method, sessionId);
@@ -135,6 +142,7 @@ const makeDebuggee = (
     getUserAgent: () => "Electron",
     isLoadingMainFrame: () => options.loading === true,
     isDestroyed: () => destroyed,
+    isCurrentlyAudible: () => options.audible?.() === true,
   });
   return {
     tab: {
@@ -172,6 +180,7 @@ const makeDebuggee = (
     /** Refuses the pending command the debugger received with this id. */
     refuse: (id: number) => rejects[sent.indexOf(id)]?.(),
     focusEmulation,
+    lifecycle,
     focusEmulationCalls,
     nativeCaptures: () => nativeCaptures,
     nextSend: () => new Promise<void>((resolve) => sendWaiters.push(resolve)),
@@ -689,6 +698,39 @@ describe("DesktopBrowserHost", () => {
       yield* settle;
       expect(debuggee.focusEmulation).toEqual([true, false, true]);
       expect(debuggee.sent).toEqual([1, 2, 3]);
+    }),
+  );
+
+  it.effect("freezes a hidden guest nobody uses, and wakes it to be driven or shown", () =>
+    Effect.gen(function* () {
+      const host = yield* makeDrawnHost;
+      let audible = true;
+      const debuggee = makeDebuggee({ audible: () => audible });
+      host.attach(key, debuggee.tab);
+      host.setShown(key, true);
+      yield* TestClock.adjust("1 hour");
+      host.setShown(key, false);
+      yield* TestClock.adjust("1 hour");
+      expect(debuggee.lifecycle).toEqual([]);
+
+      audible = false;
+      yield* TestClock.adjust("5 minutes");
+      expect(debuggee.lifecycle).toEqual(["frozen"]);
+
+      yield* command(host, 1, "Runtime.evaluate");
+      yield* settle;
+      expect(debuggee.lifecycle).toEqual(["frozen", "active"]);
+      // Still running, so it is in use for however long it takes.
+      yield* TestClock.adjust("1 hour");
+      expect(debuggee.lifecycle).toEqual(["frozen", "active"]);
+      debuggee.release();
+      yield* settle;
+      yield* TestClock.adjust("10 minutes");
+      expect(debuggee.lifecycle).toEqual(["frozen", "active", "frozen"]);
+
+      host.setShown(key, true);
+      yield* TestClock.adjust("1 hour");
+      expect(debuggee.lifecycle).toEqual(["frozen", "active", "frozen", "active"]);
     }),
   );
 

@@ -795,7 +795,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(nonblocking({ MCP_CONNECTION_NONBLOCKING: "1" }, true), "1");
   });
 
-  it("starts only delegated Claude threads without Artifact tools, unless the environment sets them", () => {
+  it("starts a worker lighter than a thread the user opened, unless the environment says otherwise", () => {
     const rootThreadId = ThreadId.make("parent");
     const main = {
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId },
@@ -807,15 +807,26 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         rootThreadId,
       },
     };
+    const launched = { ...main, launchedFrom: { threadId: rootThreadId } };
     const environmentFor = (
       environment: NodeJS.ProcessEnv,
       appThread: Parameters<typeof ClaudeAdapter.claudeQueryEnvironment>[1],
-    ) => ClaudeAdapter.claudeQueryEnvironment(environment, appThread, undefined);
+      helperModel?: "sonnet",
+    ) =>
+      ClaudeAdapter.claudeQueryEnvironment(environment, appThread, undefined, false, helperModel);
     assert.deepEqual(environmentFor({}, main), {});
-    assert.deepEqual(environmentFor({}, child), { CLAUDE_CODE_ARTIFACT: "0" });
-    assert.deepEqual(environmentFor({ CLAUDE_CODE_ARTIFACT: "1" }, child), {
-      CLAUDE_CODE_ARTIFACT: "1",
+    assert.deepEqual(environmentFor({}, launched), { SLASH_COMMAND_TOOL_CHAR_BUDGET: "12000" });
+    assert.deepEqual(environmentFor({}, child), {
+      CLAUDE_CODE_ARTIFACT: "0",
+      SLASH_COMMAND_TOOL_CHAR_BUDGET: "12000",
     });
+    const own = { CLAUDE_CODE_ARTIFACT: "1", SLASH_COMMAND_TOOL_CHAR_BUDGET: "9" };
+    assert.deepEqual(environmentFor(own, child), own);
+
+    assert.deepEqual(environmentFor({}, main, "sonnet"), { CLAUDE_CODE_SUBAGENT_MODEL: "sonnet" });
+    assert.deepEqual(environmentFor({}, { ...launched, staffRole: "lead" }, "sonnet"), {});
+    const ownModel = { CLAUDE_CODE_SUBAGENT_MODEL: "opus" };
+    assert.deepEqual(environmentFor(ownModel, main, "sonnet"), ownModel);
   });
 
   it.each([

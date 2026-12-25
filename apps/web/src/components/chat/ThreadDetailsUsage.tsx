@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageWindow,
@@ -16,6 +16,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
@@ -28,6 +29,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { useEnvironmentQueryData } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
@@ -346,6 +348,64 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
+export function ThreadDetailsCost(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}) {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const costs = useEnvironmentQueryData(
+    serverEnvironment.liveThreadCosts({
+      environmentId: props.environmentId,
+      input: { threadIds: [props.threadId] },
+    }),
+  );
+  if (costs === null || costs.costUsd === null) return null;
+  const cost = formatUsd(costs.costUsd, locale);
+  const helpers =
+    costs.helpers === 0
+      ? null
+      : gt`${{ cost: formatUsd(costs.helpersUsd, locale) }} of it by ${plural(
+          { count: costs.helpers },
+          {
+            one: part`${{ count: costs.helpers }} helper`,
+            other: part`${{ count: costs.helpers }} helpers`,
+          },
+        )}`;
+  const partial = costs.partial ? gt`Some of its usage has no known price.` : null;
+  const basis = gt`At API prices. A subscription may already cover it.`;
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-cost-heading"
+      title={gt`Cost`}
+      showHeading={false}
+      data-thread-details-compact-rows
+    >
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+        <UsageRow
+          label={gt`Cost`}
+          fill={null}
+          tone={null}
+          value={cost}
+          description={[helpers, partial, basis].filter((line) => line !== null)}
+          tooltip={
+            <>
+              <span className="text-foreground">{gt`This chat cost ${{ cost }}`}</span>
+              {[helpers, partial, basis].map((line) =>
+                line === null ? null : (
+                  <span key={line} className="text-muted-foreground">
+                    {line}
+                  </span>
+                ),
+              )}
+            </>
+          }
+        />
+      </div>
+    </ThreadDetailsSection>
+  );
+}
+
 export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =

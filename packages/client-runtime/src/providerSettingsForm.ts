@@ -97,6 +97,8 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
   ["Compact idle threads", msg("Compact idle threads")],
+  ["Model for helpers and routine work", msg("Model for helpers and routine work")],
+  ["Same as the thread", msg("Same as the thread")],
   ["Sign-in method", msg("Sign-in method")],
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
@@ -146,6 +148,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
     msg(
       "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
+    ),
+  ],
+  [
+    "What a thread's own subagents run on, and what a project's lead gives routine work to. Hard work and reviews stay on the thread's model.",
+    msg(
+      "What a thread's own subagents run on, and what a project's lead gives routine work to. Hard work and reviews stay on the thread's model.",
     ),
   ],
   [
