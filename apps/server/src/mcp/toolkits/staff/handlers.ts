@@ -1,8 +1,11 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { notebookText, projectNotes, writeNote } from "@t3tools/shared/chiefNotebook";
+import { secretIn } from "@t3tools/shared/privateText";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Semaphore from "effect/Semaphore";
 
 import * as Allies from "../../../ally/Allies.ts";
 import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
@@ -20,6 +23,9 @@ import { StaffToolkit } from "./tools.ts";
 
 const unavailable = (cause: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: cause.message });
+
+/** An agent can write several notes at once, and each write replaces the list. */
+const writing = Semaphore.makeUnsafe(1);
 
 const handlers = {
   t3_lead_assign: McpToolAccess.actsAsCaller((input) =>
@@ -57,19 +63,23 @@ const handlers = {
           ),
         );
       // The lead reads its standing rule only once work has ended, when a pull request may be open.
-      const base =
+      const standing =
         route.chiefId === undefined
           ? yield* ServerSettings.ServerSettingsService.pipe(
               Effect.flatMap((service) => service.getSettings),
-              Effect.map(({ projectAfterWork }) =>
-                pullRequestBaseWords(projectAfterWork[input.projectId]),
+              Effect.map(
+                ({ projectAfterWork, chiefNotes }) =>
+                  pullRequestBaseWords(projectAfterWork[input.projectId]) +
+                  (caller === undefined
+                    ? ""
+                    : projectNotes(chiefNotes[caller.id], input.projectId)),
               ),
               Effect.orElseSucceed(() => ""),
             )
           : "";
       return yield* orchestrator.sendToThread(scope, {
         threadId: target.threadId,
-        message: `${route.message}${base}`,
+        message: `${route.message}${standing}`,
         // A turn of its own, so it does not land in the middle of the other chief's work.
         ...(route.chiefId === undefined ? {} : { mode: "queue" as const }),
         clientRequestId: input.clientRequestId,
@@ -157,6 +167,44 @@ const handlers = {
             title,
           })),
       };
+    }),
+  ),
+  t3_note: McpToolAccess.actsAsCaller((input, runId) =>
+    Effect.gen(function* () {
+      const { caller, threads } = yield* readCaller();
+      const refuse = (message: string) =>
+        new OrchestratorMcpFailure({ code: "capability_denied", message });
+      if (caller?.staffRole !== "chief" || runId === null)
+        return yield* refuse("Only a Chief of Staff has a notebook.");
+      // A report or another person's words could otherwise plant a rule that stays for good.
+      const { messages } = yield* threads
+        .getThreadRecords(caller.id, ["messages"], { messageRunIds: [runId] })
+        .pipe(Effect.mapError(unavailable));
+      if (!messages.some(({ role, createdBy }) => role === "user" && createdBy === "user"))
+        return yield* refuse(
+          "The user wrote nothing in this turn, and only their own words go into the notebook. Ask them if it should.",
+        );
+      const secret = secretIn(input.note ?? "");
+      if (secret !== null)
+        return yield* refuse(`This holds ${secret}, which does not belong in the notebook.`);
+      const settings = yield* ServerSettings.ServerSettingsService;
+      return yield* writing.withPermits(1)(
+        Effect.gen(function* () {
+          const { chiefNotes } = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
+          const notes = chiefNotes[caller.id] ?? [];
+          const next = writeNote(notes, { ...input, runId, now: yield* Clock.currentTimeMillis });
+          if ("refused" in next)
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: next.refused,
+            });
+          if (next !== notes)
+            yield* settings
+              .updateSettings({ chiefNotes: { [caller.id]: next } })
+              .pipe(Effect.mapError(unavailable));
+          return { notebook: notebookText(next) };
+        }),
+      );
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof StaffToolkit.tools>;

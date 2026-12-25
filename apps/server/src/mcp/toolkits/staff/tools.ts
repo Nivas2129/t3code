@@ -7,6 +7,7 @@ import {
   OrchestratorMcpPrompt,
   OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts/orchestratorMcp";
+import { CHIEF_NOTE_MAX_CHARS } from "@t3tools/contracts/settings";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
@@ -116,4 +117,35 @@ const CardTool = Tool.make("t3_card", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButChiefs);
 
-export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool, CardTool);
+const NoteTool = Tool.make("t3_note", {
+  description:
+    'Chief of Staff only. Your notebook: what the user told you to keep to, which reaches you as `external_notebook` for good, long after this chat is summarized. Write down a lasting rule, preference or fact when they state one ("always", "never", "from now on", who or what something is), also inside another request. Not what one request needs, how work stands, or your own ideas. Works only in a turn the user wrote in. Never a password or key. They see each note and can undo it, so don\'t announce it at length.',
+  parameters: Schema.Struct({
+    note: Schema.optional(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(CHIEF_NOTE_MAX_CHARS)),
+    ).annotate({
+      description:
+        "One rule or fact, short, in the user's sense and language, clear without this chat. Leave out to take out the note in `replaces`.",
+    }),
+    replaces: Schema.optional(TrimmedNonEmptyString).annotate({
+      description: "The [id] of the note this changes or contradicts.",
+    }),
+    projectId: Schema.optional(ProjectId).annotate({
+      description: "When it is about one project only: its lead is sent the note with every job.",
+    }),
+  }),
+  success: Schema.Struct({ notebook: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ServerSettings.ServerSettingsService,
+  ],
+})
+  .annotate(Tool.Title, "Write in the notebook")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButChiefs);
+
+export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool, CardTool, NoteTool);

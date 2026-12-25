@@ -1,6 +1,7 @@
+import { privateIn, secretIn } from "@t3tools/shared/privateText";
 import { expect, it } from "vite-plus/test";
 
-import { fencedCall, incomingPrompt, privateIn, readVerdict, UNCHECKED } from "./allyGuard.ts";
+import { fencedCall, incomingPrompt, readVerdict, UNCHECKED } from "./allyGuard.ts";
 
 // Put together here, so that no scanner takes this file for a leak.
 const key = (head: string) => `${head}${"aB3dE5fG7h".repeat(4)}`;
@@ -32,6 +33,11 @@ it.each([
   "Run getUserProfileFromSessionCookieOrHeader, then src/components/people/PersonPage.tsx:120.",
 ])("lets ordinary words through: %s", (text) => {
   expect(privateIn(text)).toBeNull();
+});
+
+it("keeps passwords out of a notebook, but not an email address", () => {
+  expect(secretIn("the wifi password is tiger99")).toBe("a password or secret");
+  expect(secretIn("Send invoices to nami@example.com, never by phone")).toBeNull();
 });
 
 it("takes only its own code for a verdict", () => {

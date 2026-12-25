@@ -1,7 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, NotebookPenIcon, PlusIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -18,12 +18,16 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { AfterWorkTrack } from "./AfterWork";
 import { CrewFace } from "./CrewSprite";
+import { Notebook } from "./Notebook";
 
 const THREAD_LIMIT = 12;
 const PILL_CLASS_NAME =
   "group/crew flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-card ps-1 pe-4 text-sm font-medium text-foreground shadow-sm [-webkit-app-region:no-drag]";
 
-/** Who you are talking to. A lead's name opens the list of threads it runs. */
+/**
+ * Who you are talking to. A lead's name opens the list of threads it runs, a chief's its
+ * notebook.
+ */
 export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadShell }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -63,7 +67,7 @@ export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadSh
   );
   return (
     <div className="pointer-events-none absolute inset-x-24 inset-y-0 flex items-center justify-center *:pointer-events-auto">
-      {chief ? (
+      {chief && !local ? (
         <div className={PILL_CLASS_NAME}>{label}</div>
       ) : (
         <Popover open={open} onOpenChange={setOpen}>
@@ -75,57 +79,69 @@ export function CrewChatTitle({ thread }: { readonly thread: EnvironmentThreadSh
                   PILL_CLASS_NAME,
                   "cursor-pointer pe-3 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 )}
+                {...(chief ? { "aria-label": gt`${{ name }}: notebook` } : {})}
               />
             }
           >
             {label}
-            <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            {chief ? (
+              <NotebookPenIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            )}
           </PopoverTrigger>
-          <PopoverPopup side="bottom" align="center">
-            <div className="w-80">
-              {local ? (
-                <div className="mb-2 border-b border-border px-2 pt-1 pb-3">
-                  <AfterWorkTrack projectId={thread.projectId} member={member} />
-                </div>
-              ) : null}
-              {workers.length === 0 ? (
-                <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                  <T>No threads yet. They show up here when the lead starts one.</T>
-                </p>
-              ) : (
-                <ul>
-                  {workers.map((worker) => (
-                    <li key={worker.id}>
-                      <Link
-                        to="/$environmentId/$threadId"
-                        params={buildThreadRouteParams(
-                          scopeThreadRef(worker.environmentId, worker.id),
-                        )}
-                        onClick={() => setOpen(false)}
-                        className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        <span className="min-w-0 flex-1 truncate" dir={textDirection(worker.title)}>
-                          {worker.title}
-                        </span>
-                        <StaffThreadMeta thread={worker} />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Button
-                size="sm"
-                variant="ghost-muted"
-                className="mt-1"
-                onClick={() => {
-                  setOpen(false);
-                  void newThread(scopeProjectRef(thread.environmentId, thread.projectId));
-                }}
-              >
-                <PlusIcon />
-                <T>New thread</T>
-              </Button>
-            </div>
+          <PopoverPopup side="bottom" align="center" {...(chief ? { initialFocus: false } : {})}>
+            {chief ? (
+              <Notebook threadId={thread.id} member={member} />
+            ) : (
+              <div className="w-80">
+                {local ? (
+                  <div className="mb-2 border-b border-border px-2 pt-1 pb-3">
+                    <AfterWorkTrack projectId={thread.projectId} member={member} />
+                  </div>
+                ) : null}
+                {workers.length === 0 ? (
+                  <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                    <T>No threads yet. They show up here when the lead starts one.</T>
+                  </p>
+                ) : (
+                  <ul>
+                    {workers.map((worker) => (
+                      <li key={worker.id}>
+                        <Link
+                          to="/$environmentId/$threadId"
+                          params={buildThreadRouteParams(
+                            scopeThreadRef(worker.environmentId, worker.id),
+                          )}
+                          onClick={() => setOpen(false)}
+                          className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            dir={textDirection(worker.title)}
+                          >
+                            {worker.title}
+                          </span>
+                          <StaffThreadMeta thread={worker} />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost-muted"
+                  className="mt-1"
+                  onClick={() => {
+                    setOpen(false);
+                    void newThread(scopeProjectRef(thread.environmentId, thread.projectId));
+                  }}
+                >
+                  <PlusIcon />
+                  <T>New thread</T>
+                </Button>
+              </div>
+            )}
           </PopoverPopup>
         </Popover>
       )}

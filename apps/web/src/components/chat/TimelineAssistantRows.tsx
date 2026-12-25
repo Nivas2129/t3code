@@ -28,6 +28,7 @@ import { McpAppFrame } from "./McpAppFrame";
 import { answersThreadsOnly, isHandOverNote, passedWorkOn } from "./handOverNote";
 import { replyOpening } from "./replyOpening";
 import { HandedOver } from "../overview/HandedOver";
+import { Noted } from "../overview/Notebook";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
@@ -177,6 +178,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             runId={row.message.runId}
             onOpenThread={ctx.onOpenThread}
           />
+        ) : null}
+        {ctx.threadRef != null &&
+        row.message.runId != null &&
+        (row.showAssistantMeta || row.assistantMetaBelow) &&
+        readThreadShell(ctx.threadRef)?.source.staffRole === "chief" ? (
+          <Noted threadRef={ctx.threadRef} runId={row.message.runId} />
         ) : null}
         {!row.showAssistantMeta &&
         !row.assistantMetaBelow &&

@@ -29,6 +29,7 @@ import {
 } from "@t3tools/contracts/ally";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
+import { privateIn } from "@t3tools/shared/privateText";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -1124,7 +1125,7 @@ const make = Effect.gen(function* () {
     const id = yield* random.uuidV4().pipe(Effect.orDie);
     const replyTo = input.replyTo ?? null;
     if (input.author === "chief") {
-      const found = AllyGuard.privateIn(input.text);
+      const found = privateIn(input.text);
       const [asked] = yield* sql<{ text: string }>`
         SELECT text FROM ally_messages
         WHERE ally_id = ${row.id} AND id = ${replyTo} AND direction = 'in'

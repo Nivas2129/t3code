@@ -22,6 +22,7 @@ import {
   IsoDateTime,
   OmittedWhenNull,
   ProjectId,
+  RunId,
   ThreadId,
   TrimmedNonEmptyString,
   TrimmedString,
@@ -1559,6 +1560,20 @@ export const AfterWork = Schema.Struct({
 export type AfterWork = typeof AfterWork.Type;
 const ProjectAfterWork = Schema.Record(ProjectId, AfterWork);
 
+export const CHIEF_NOTE_MAX_CHARS = 240;
+/** Something the user told a chief to keep to. It outlives what the chief still has of the chat. */
+export const ChiefNote = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(CHIEF_NOTE_MAX_CHARS)),
+  /** Set when it is about one project: that project's lead reads it with every job. */
+  projectId: Schema.optional(ProjectId),
+  /** The run in which the chief wrote it down. Absent when the user wrote it. */
+  runId: Schema.optional(RunId),
+});
+export type ChiefNote = typeof ChiefNote.Type;
+/** By the chief's thread, as one alone has no other id. */
+const ChiefNotes = Schema.Record(ThreadId, Schema.Array(ChiefNote).check(Schema.isMaxLength(100)));
+
 export const CHIEF_NAME_MAX_CHARS = 30;
 /** One of several Chiefs of Staff, each with its own conversation, projects and account. */
 export const Chief = Schema.Struct({
@@ -1604,6 +1619,7 @@ export const ServerSettings = Schema.Struct({
   projectAfterWork: ProjectAfterWork.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Empty while there is one Chief of Staff, which then has every project. */
   chiefs: Chiefs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  chiefNotes: ChiefNotes.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** The chief may take up what a linked person writes when that looks safe. Off: the user is always asked. */
   chiefTakesMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
@@ -2403,6 +2419,7 @@ export const ServerSettingsPatch = Schema.Struct({
   projectCrew: Schema.optionalKey(ProjectCrew),
   projectAfterWork: Schema.optionalKey(ProjectAfterWork),
   chiefs: Schema.optionalKey(Chiefs),
+  chiefNotes: Schema.optionalKey(ChiefNotes),
   chiefTakesMessages: Schema.optionalKey(Schema.Boolean),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),

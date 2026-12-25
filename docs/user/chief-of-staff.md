@@ -22,6 +22,14 @@ Under the chief's reply, a line for each project it passed your message to says 
 
 Long replies show the answer first; **Show the rest** opens the details. **Say it simply** under a long reply asks for it again in short, everyday words.
 
+## What the chief remembers
+
+Tell the chief a rule once, such as "pull requests in shop always go into staging" or "never message me on weekends". It writes the rule in its notebook and shows **Noted** under its reply, with **Undo** if it got that wrong. The notebook stays when the conversation is shortened or starts over.
+
+Choose the chief's name above the chat, or **Notebook** next to the title, to read everything it keeps to. You can change a line, cross it out or add your own there. A line about one project also goes to that project's lead with each job.
+
+Only your own words go into the notebook, never a lead's report or a message from someone you're linked with. Lines that look like they hold a password, key or card number are refused. Each chief has its own notebook, and there is room for about 40 short lines. The notebook is not in the mobile app yet.
+
 ## Work and personal apart
 
 With one Chief of Staff, everything goes through one chat. To split it, choose **Add another Chief of Staff** on the Overview or in the command palette. Each has its own chat, projects, and account and model.
