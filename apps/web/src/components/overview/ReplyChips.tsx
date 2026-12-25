@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
-const UNDO_WINDOW_MS = 2_500;
+export const UNDO_WINDOW_MS = 2_500;
 
 export interface ReplyChip {
   /** What is sent. */
@@ -21,6 +21,8 @@ export function ReplyChips(props: {
   readonly threadTitle: string;
   /** One line: beside other text in a row, or on its own in the bar. */
   readonly compact?: "row" | "bar";
+  /** Whoever shows the chips makes room for a second thought. */
+  readonly atOnce?: boolean;
   readonly onSend: (text: string) => void;
 }) {
   const gt = useGT();
@@ -81,7 +83,7 @@ export function ReplyChips(props: {
             variant={recommended ? "default" : "outline"}
             disabled={armed !== null}
             title={hint ?? text}
-            onClick={() => arm(text)}
+            onClick={() => (props.atOnce ? props.onSend(text) : arm(text))}
           >
             <span
               className={cn("max-w-44 truncate", props.compact !== "row" && "sm:max-w-80")}

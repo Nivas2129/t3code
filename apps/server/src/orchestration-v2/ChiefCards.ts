@@ -3,11 +3,13 @@ import {
   type ChiefCardClearInput,
   ChiefCardError,
   type ChiefCardList,
+  type MergeNote,
 } from "@t3tools/contracts/chiefCard";
 import type { HandOver } from "@t3tools/contracts/handOver";
 import { MessageId, ProjectId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ALLY_CHIEF_MESSAGE_PREFIX } from "@t3tools/contracts/ally";
 import { cardAnswer, noteRefusal } from "@t3tools/shared/chiefNotebook";
+import { pullRequestPage } from "@t3tools/shared/mergeList";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -51,6 +53,8 @@ export class ChiefCards extends Context.Service<
       readonly threadId: ThreadId;
       readonly runId: RunId;
     }) => Effect.Effect<void, ChiefCardError>;
+    /** What the staff says about pull requests, each in place of what it said before. */
+    readonly noteMerges: (notes: ReadonlyArray<MergeNote>) => Effect.Effect<void, ChiefCardError>;
     /** A chief or a lead took a step, so what was passed on may stand differently. */
     readonly moved: Effect.Effect<void>;
   }
@@ -61,6 +65,8 @@ const storageError = (cause: unknown) =>
 const Replies = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeReplies = Schema.decodeUnknownSync(Replies);
 const encodeReplies = Schema.encodeSync(Replies);
+
+const MERGE_NOTE_DAYS = 30;
 
 interface Row extends Omit<ChiefCard, "replies" | "projectId" | "messageId"> {
   readonly replies: string;
@@ -103,6 +109,17 @@ const make = Effect.gen(function* () {
   const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(chief_cards)`;
   if (!columns.some(({ name }) => name === "pull_request"))
     yield* sql`ALTER TABLE chief_cards ADD COLUMN pull_request TEXT`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS chief_merge_notes (
+      page TEXT PRIMARY KEY,
+      url TEXT NOT NULL,
+      gain TEXT NOT NULL,
+      risk TEXT NOT NULL,
+      after_urls TEXT NOT NULL,
+      waits_for TEXT,
+      updated_at TEXT NOT NULL
+    )
+  `;
   yield* indexHandOvers.pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
   const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
@@ -124,8 +141,15 @@ const make = Effect.gen(function* () {
       })),
     ),
   );
-  const list = readCards.pipe(
-    Effect.map((cards): ChiefCardList => ({ cards, handOvers: handOvers ?? [] })),
+  const readMergeNotes = sql<Omit<MergeNote, "after"> & { readonly after: string }>`
+    SELECT url, gain, risk, after_urls AS "after", waits_for AS "waitsFor" FROM chief_merge_notes
+  `.pipe(
+    Effect.map((rows) =>
+      rows.map((row): MergeNote => ({ ...row, after: decodeReplies(row.after) })),
+    ),
+  );
+  const list = Effect.all({ cards: readCards, mergeNotes: readMergeNotes }).pipe(
+    Effect.map((read): ChiefCardList => ({ ...read, handOvers: handOvers ?? [] })),
     Effect.mapError(storageError),
   );
 
@@ -166,6 +190,25 @@ const make = Effect.gen(function* () {
     spoken.add(card.runId);
     yield* changed;
   }, Effect.mapError(storageError));
+
+  const noteMerges: ChiefCards["Service"]["noteMerges"] = Effect.fn("ChiefCards.noteMerges")(
+    function* (notes) {
+      const at = yield* DateTime.now;
+      const old = DateTime.formatIso(DateTime.subtract(at, { days: MERGE_NOTE_DAYS }));
+      for (const { url, gain, risk, after, waitsFor } of notes)
+        yield* sql`
+          INSERT INTO chief_merge_notes (page, url, gain, risk, after_urls, waits_for, updated_at)
+          VALUES (${pullRequestPage(url)}, ${url}, ${gain}, ${risk}, ${encodeReplies(after)},
+            ${waitsFor}, ${DateTime.formatIso(at)})
+          ON CONFLICT (page) DO UPDATE SET gain = excluded.gain, risk = excluded.risk,
+            after_urls = excluded.after_urls, waits_for = excluded.waits_for,
+            updated_at = excluded.updated_at
+        `;
+      yield* sql`DELETE FROM chief_merge_notes WHERE updated_at < ${old}`;
+      yield* changed;
+    },
+    Effect.mapError(storageError),
+  );
 
   const settle: ChiefCards["Service"]["settle"] = Effect.fn("ChiefCards.settle")(function* (input) {
     spoken.add(input.runId);
@@ -266,8 +309,19 @@ const make = Effect.gen(function* () {
     )
       return;
     const question = questionFromReply(reply.text);
+    const [step] = yield* sql`
+      SELECT 1 FROM orchestration_v2_projection_turn_items
+      WHERE run_id = ${runId} AND type = 'dynamic_tool'
+        AND (json_extract(payload_json, '$.toolName') LIKE '%t3_lead_assign'
+          OR json_extract(payload_json, '$.toolName') LIKE '%t3_merge_list')
+      LIMIT 1
+    `;
     // Only what came in while the user may be elsewhere: they read the answer to their own words.
-    const news = heard.every(({ by }) => by === "agent") ? cardFromReply(reply.text) : null;
+    // Work that goes on, or that only has to be merged, is no result yet.
+    const news =
+      step === undefined && heard.every(({ by }) => by === "agent")
+        ? cardFromReply(reply.text)
+        : null;
     const words = question ?? news;
     if (words === null) return;
     yield* put({
@@ -300,6 +354,7 @@ const make = Effect.gen(function* () {
     settle,
     clear,
     finish,
+    noteMerges,
     moved,
   });
 });

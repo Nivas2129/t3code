@@ -51,7 +51,11 @@ export function useCardPullRequest(
 }
 
 /** Where the change stands on its way to the people who use it. */
-export function PullRequestProgress(props: { readonly summary: PullRequestSummary }) {
+export function PullRequestProgress(props: {
+  readonly summary: PullRequestSummary;
+  /** What else there is to know before a merge. */
+  readonly children?: ReactNode;
+}) {
   const { state, baseBranch, checksState, mergeability, isDraft } = props.summary;
   const branch = <bdi className="font-medium text-foreground">{baseBranch}</bdi>;
   if (state === "merged")
@@ -77,6 +81,7 @@ export function PullRequestProgress(props: { readonly summary: PullRequestSummar
     );
   return (
     <Steps>
+      {props.children}
       {checksState === "passing" ? (
         <Step tone="done">
           <T>Checks pass</T>
@@ -121,7 +126,10 @@ const TONES = {
   bad: "bg-destructive-foreground",
 } as const;
 
-const Step = (props: { readonly tone: keyof typeof TONES; readonly children: ReactNode }) => (
+export const Step = (props: {
+  readonly tone: keyof typeof TONES;
+  readonly children: ReactNode;
+}) => (
   <li className={cn("flex items-center gap-1.5", props.tone === "bad" && "text-foreground")}>
     <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", TONES[props.tone])} />
     <span>{props.children}</span>
@@ -131,9 +139,11 @@ const Step = (props: { readonly tone: keyof typeof TONES; readonly children: Rea
 /** Merges in two taps and names the branch, which is what goes wrong most. */
 export function MergeButton(props: {
   readonly threadRef: ScopedThreadRef;
-  readonly card: ChiefCard;
+  readonly url: string;
   readonly reference: PullRequestRef;
   readonly summary: PullRequestSummary;
+  /** Possible, but not what to do next. */
+  readonly quiet?: boolean;
   readonly onMerged: () => void;
 }) {
   const gt = useGT();
@@ -144,7 +154,7 @@ export function MergeButton(props: {
   const rules = usePrimarySettings((settings) => settings.projectAfterWork);
   const update = useUpdatePrimarySettings();
   const projectDefault = usePullRequestDefaultMergeMethodResolver(environmentId, projectId);
-  const confirm = useInlineActionConfirm(props.card.pullRequest ?? "");
+  const confirm = useInlineActionConfirm(props.url);
   const { actionPending, perform } = usePullRequestActionRunner({
     environmentId,
     reference,
@@ -177,7 +187,7 @@ export function MergeButton(props: {
   return (
     <Button
       size="sm-pill"
-      variant={summary.checksState === "failing" ? "outline" : "default"}
+      variant={summary.checksState === "failing" || props.quiet ? "outline" : "default"}
       className="max-w-full"
       aria-disabled={actionPending}
       {...(actionPending ? {} : confirm.props("merge", () => void perform("merge")))}

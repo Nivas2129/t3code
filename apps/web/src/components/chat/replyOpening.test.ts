@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { replyOpening } from "./replyOpening";
+import { replyLine, replyOpening } from "./replyOpening";
 
 const long = "More about it. ".repeat(40).trim();
 
@@ -17,4 +17,11 @@ test("leaves a reply whole when little would be hidden", () => {
   expect(replyOpening(`${long}\n\nThat is all.`)).toBeNull();
   // One block of code, blank lines and all.
   expect(replyOpening(`\`\`\`\na\n\n${long}\n\n${long}\n\`\`\``)).toBeNull();
+});
+
+test("says a reply in one line", () => {
+  expect(replyLine("\n## \n\n**All** good, see [the page](https://a.b/c).\n\nMore.")).toBe(
+    "All good, see the page.",
+  );
+  expect(replyLine("```\ncode\n```")).not.toContain("```");
 });

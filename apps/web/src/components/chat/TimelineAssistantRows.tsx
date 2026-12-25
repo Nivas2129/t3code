@@ -12,12 +12,20 @@ import {
   agentDelegateWorktrees,
   agentWorkingDirectories,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
+import { endsInQuestion } from "@t3tools/client-runtime/state/staff-inbox";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { create } from "zustand";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { ChevronDownIcon, GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  GitForkIcon,
+  LayoutGridIcon,
+  ReplyIcon,
+} from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -26,8 +34,9 @@ import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { answersThreadsOnly, isHandOverNote, passedWorkOn } from "./handOverNote";
-import { replyOpening } from "./replyOpening";
+import { replyLine, replyOpening } from "./replyOpening";
 import { HandedOver } from "../overview/HandedOver";
+import { useChiefCards } from "../overview/useChiefCards";
 import { Noted } from "../overview/Notebook";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
@@ -40,6 +49,7 @@ import {
   readEnvironmentThreadsWithFamily,
   readThreadShell,
   readThreadTurnItems,
+  useQuietThreadShellSelector,
 } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
@@ -50,6 +60,22 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const useOpenedReplies = create<ReadonlyMap<string, boolean>>(() => new Map());
 
 /**
+ * Whether a chief's word on a report asks nothing of the user and is no news to them: neither a
+ * question nor something with a card that is still open. The newest one stays in view.
+ */
+function useQuietReply(threadRef: ScopedThreadRef | null, runId: RunId | null, text: string) {
+  const cards = useChiefCards();
+  const last = useQuietThreadShellSelector(threadRef, (shell) =>
+    shell?.source.staffRole === "chief" ? (shell.latestRun?.runId ?? null) : runId,
+  );
+  return (
+    last !== runId &&
+    !endsInQuestion(text.trim()) &&
+    !cards.some((card) => card.threadId === threadRef?.threadId && card.runId === runId)
+  );
+}
+
+/**
  * What to show of a chief's or lead's long word on a report. It came while the user was elsewhere
  * and a card already says the gist, so its opening will do until they want the rest.
  */
@@ -58,17 +84,19 @@ function useReplyOpening(row: Extract<TimelineRow, { kind: "message" }>, text: s
   const { id, runId, streaming } = row.message;
   const chosen = useOpenedReplies((opened) => opened.get(id));
   const { threadRef } = ctx;
-  const opening =
+  const quiet = useQuietReply(threadRef, runId ?? null, text);
+  const report =
     streaming || threadRef === null || readThreadShell(threadRef)?.source.staffRole === undefined
-      ? null
-      : answersThreadsOnly(readThreadTurnItems(threadRef), runId)
-        ? replyOpening(text)
-        : null;
-  if (opening === null) return null;
+      ? false
+      : answersThreadsOnly(readThreadTurnItems(threadRef), runId);
+  if (!report) return null;
+  const opening = quiet ? replyLine(text) : replyOpening(text);
+  if (opening === null || opening === "") return null;
   // What someone looks for may stand in the hidden part.
   const open = chosen ?? (ctx.findActive || ctx.citationRequest?.citation.messageId === id);
   return {
     open,
+    quiet,
     text: open ? text : opening,
     toggle: () => useOpenedReplies.setState((opened) => new Map(opened).set(id, !open), true),
   };
@@ -92,6 +120,23 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     !row.message.streaming &&
     isHandOverNote(readThreadTurnItems(ctx.threadRef), row.message.runId, text);
   const opening = useReplyOpening(row, messageText);
+  if (opening?.quiet && !opening.open)
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={opening.toggle}
+        className="group/quiet flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-1 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform duration-150 group-hover/quiet:translate-x-0.5 rtl:rotate-180"
+        />
+        <span className="min-w-0 truncate" dir="auto">
+          {opening.text}
+        </span>
+      </button>
+    );
 
   return (
     <>

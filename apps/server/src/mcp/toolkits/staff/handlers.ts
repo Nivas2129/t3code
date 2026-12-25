@@ -1,5 +1,6 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { notebookText, projectNotes, writeNote } from "@t3tools/shared/chiefNotebook";
+import { mergeBacklogWords, pullRequestPage } from "@t3tools/shared/mergeList";
 import { secretIn } from "@t3tools/shared/privateText";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import { pullRequestBaseWords } from "../../../orchestration-v2/afterWork.ts";
 import { assignmentRoute } from "../../../orchestration-v2/assignmentRoute.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
@@ -77,9 +79,23 @@ const handlers = {
               Effect.orElseSucceed(() => ""),
             )
           : "";
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const backlog =
+        route.chiefId === undefined
+          ? yield* threads.getShellSnapshot().pipe(
+              Effect.zipWith(Clock.currentTimeMillis, (shell, now) =>
+                mergeBacklogWords(
+                  shell.threads.map((thread) => ({ ...thread, working: false })),
+                  input.projectId,
+                  now,
+                ),
+              ),
+              Effect.orElseSucceed(() => ""),
+            )
+          : "";
       return yield* orchestrator.sendToThread(scope, {
         threadId: target.threadId,
-        message: `${route.message}${standing}`,
+        message: `${route.message}${standing}${backlog}`,
         // A turn of its own, so it does not land in the middle of the other chief's work.
         ...(route.chiefId === undefined ? {} : { mode: "queue" as const }),
         clientRequestId: input.clientRequestId,
@@ -166,6 +182,38 @@ const handlers = {
             state: needs === null ? "news" : `needs_${needs}`,
             title,
           })),
+      };
+    }),
+  ),
+  t3_merge_list: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { caller, threads } = yield* readCaller();
+      if (caller?.staffRole === undefined)
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Only the Chief of Staff and the leads keep the merge list. Report to your lead.",
+        });
+      const cards = yield* ChiefCards.ChiefCards;
+      yield* cards
+        .noteMerges(
+          input.pullRequests.map(({ after = [], waitsFor = null, ...note }) => ({
+            ...note,
+            after,
+            waitsFor,
+          })),
+        )
+        .pipe(Effect.mapError(unavailable));
+      const shell = yield* threads.getShellSnapshot().pipe(Effect.mapError(unavailable));
+      const linked = new Set(
+        shell.threads.flatMap(({ pullRequests }) =>
+          (pullRequests ?? []).map(({ url }) => pullRequestPage(url)),
+        ),
+      );
+      return {
+        notListed: input.pullRequests
+          .map(({ url }) => url)
+          .filter((url) => !linked.has(pullRequestPage(url))),
       };
     }),
   ),

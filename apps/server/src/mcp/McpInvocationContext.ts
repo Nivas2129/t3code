@@ -183,8 +183,8 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
-  /** Whether the calling thread is a Chief of Staff; `/mcp` reads it per request. */
-  readonly chief?: boolean;
+  /** What the calling thread is on the user's staff; `/mcp` reads it per request. */
+  readonly staff?: "chief" | "lead" | "none";
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -245,7 +245,17 @@ export const hiddenFromOutsideClients = (): boolean => {
 export const hiddenFromAllButChiefs = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope === undefined || (scope.thread !== undefined && scope.chief !== false);
+  return (
+    scope === undefined ||
+    (scope.thread !== undefined && (scope.staff === undefined || scope.staff === "chief"))
+  );
+};
+
+/** `McpSchema.EnabledWhen` for what a Chief of Staff and the leads can both do. */
+export const hiddenFromAllButStaff = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || (scope.thread !== undefined && scope.staff !== "none");
 };
 
 /** `hiddenFromOutsideClients`, and hidden from a thread whose provider cannot hold for background work. */

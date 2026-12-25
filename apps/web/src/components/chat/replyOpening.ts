@@ -1,3 +1,5 @@
+import { plainReply } from "~/hooks/useRunReply";
+
 const ENOUGH = 200;
 const LONGEST = 600;
 /** Hiding less than this costs a click and saves nothing. */
@@ -26,3 +28,11 @@ export function replyOpening(text: string): string | null {
   }
   return text.trim().length - opening.length < WORTH_FOLDING ? null : opening;
 }
+
+/** The first words of a reply on one line, for one the user need not read. */
+export const replyLine = (text: string): string =>
+  text
+    .trim()
+    .split("\n")
+    .map(plainReply)
+    .find((line) => line !== "") ?? "";

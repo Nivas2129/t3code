@@ -126,11 +126,13 @@ export function TaskCard(props: {
 export function ReplyField(props: {
   readonly placeholder: string;
   readonly autoFocus: boolean;
+  /** What did not go out the last time. */
+  readonly words?: string | undefined;
   readonly onSend: (words: string) => Promise<boolean>;
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(props.words ?? "");
   const [sending, setSending] = useState(false);
   return (
     <form

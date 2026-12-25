@@ -16,10 +16,10 @@ import { useEnvironmentQueryData } from "~/state/query";
 import { textDirection } from "~/textDirection";
 
 import type { CrewMember } from "./crew";
-import { ReplyChips } from "./ReplyChips";
+import { ReplyChips, UNDO_WINDOW_MS } from "./ReplyChips";
 import { ReplyField, TaskCard, TaskCardArrow, taskCardTitle } from "./TaskCard";
 import { MergeButton, PullRequestProgress, useCardPullRequest } from "./CardPullRequest";
-import { useClearChiefCard } from "./useChiefCards";
+import { bringBack, takeAway, unsentWords, useClearChiefCard } from "./useChiefCards";
 
 const OPENING_LENGTH = 40;
 
@@ -63,7 +63,8 @@ export function ChiefTaskCard(props: {
   readonly threadRef: ScopedThreadRef;
   readonly card: ChiefCard;
   readonly member: CrewMember | undefined;
-  readonly onAnswered: (words: string) => void;
+  /** With a way to take it back while it has not gone out. */
+  readonly onAnswered: (words: string, undo?: () => void) => void;
 }) {
   const gt = useGT();
   const { threadRef, card } = props;
@@ -83,25 +84,41 @@ export function ChiefTaskCard(props: {
   // A merge is dealt with, however the card asked for it.
   const needs = merged ? null : card.needs;
   const openPullRequest = useOpenPrLink(threadRef);
-  const [writing, setWriting] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const unsent = unsentWords(card);
+  const [writing, setWriting] = useState(unsent !== undefined);
   const done = async () => {
-    if (busy) return;
-    setBusy(true);
+    takeAway(card);
     // The chief may have been waiting for this to go on.
     if (needs !== "action" || (await send(threadRef, `About "${card.title}": done.`)))
       await clear(threadRef.environmentId, card);
-    setBusy(false);
+    else bringBack(card);
   };
+  // The chat may have moved on, so the words name what they are about.
   const answer = async (words: string) => {
-    // The chat may have moved on, so the words name what they are about.
-    const about = merged ? `About "${card.title}", merged now` : `About "${card.title}"`;
-    if (!(await send(threadRef, `${about}: ${words}`))) return false;
-    props.onAnswered(words);
-    // One that waits to go live stays, whatever the user says about it meanwhile.
-    if (!merged) await clear(threadRef.environmentId, card);
-    else setWriting(false);
+    if (merged) {
+      // One that waits to go live stays, whatever the user says about it meanwhile.
+      if (!(await send(threadRef, `About "${card.title}", merged now: ${words}`))) return false;
+      props.onAnswered(words);
+      setWriting(false);
+      return true;
+    }
+    takeAway(card);
+    if (await send(threadRef, `About "${card.title}": ${words}`))
+      await clear(threadRef.environmentId, card);
+    else bringBack(card, words);
     return true;
+  };
+  const say = (words: string) => {
+    props.onAnswered(words);
+    return answer(words);
+  };
+  const pick = (words: string) => {
+    takeAway(card);
+    const timer = window.setTimeout(() => void answer(words), UNDO_WINDOW_MS);
+    props.onAnswered(words, () => {
+      window.clearTimeout(timer);
+      bringBack(card);
+    });
   };
   const replies =
     needs === "answer" ? card.replies.filter((text) => !canMerge || !/\bmerge\b/i.test(text)) : [];
@@ -147,7 +164,8 @@ export function ChiefTaskCard(props: {
           <ReplyField
             autoFocus
             placeholder={gt`Answer in your own words`}
-            onSend={answer}
+            words={unsent}
+            onSend={merged ? answer : say}
             onCancel={() => setWriting(false)}
           />
         ) : (
@@ -155,7 +173,7 @@ export function ChiefTaskCard(props: {
             {canMerge && pullRequest !== null ? (
               <MergeButton
                 threadRef={threadRef}
-                card={card}
+                url={pullRequest.url}
                 reference={pullRequest.reference}
                 summary={summary}
                 onMerged={() => void clear(threadRef.environmentId, card, true)}
@@ -165,15 +183,14 @@ export function ChiefTaskCard(props: {
               <ReplyChips
                 replies={replies.map((text) => ({ text }))}
                 threadTitle={card.title}
-                onSend={(words) => void answer(words)}
+                atOnce
+                onSend={pick}
               />
             )}
             {needs === "answer" ? replyButton : null}
             <Button
               size="sm-pill"
               variant={needs === "answer" || canMerge ? "ghost-muted" : "default"}
-              // Not `disabled`, which would drop the keyboard's place in the stack.
-              aria-disabled={busy}
               onClick={() => void done()}
             >
               {needs === "answer" || canMerge ? null : <CheckIcon />}

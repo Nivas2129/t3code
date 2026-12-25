@@ -395,8 +395,9 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                 const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
                 return (
                   enabledWhen !== McpInvocationContext.hiddenFromThreads &&
-                  // Two threads at most have these; every other one pays for the rest.
+                  // Only the staff has these; every other thread pays for the rest.
                   enabledWhen !== McpInvocationContext.hiddenFromAllButChiefs &&
+                  enabledWhen !== McpInvocationContext.hiddenFromAllButStaff &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly
                 );
               })

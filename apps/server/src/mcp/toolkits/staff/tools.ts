@@ -1,5 +1,5 @@
 import { ProjectId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import { CHIEF_CARD_REPLY_LIMIT, ChiefCardTask } from "@t3tools/contracts/chiefCard";
+import { CHIEF_CARD_REPLY_LIMIT, ChiefCardTask, MergeNote } from "@t3tools/contracts/chiefCard";
 import {
   clampedPositiveInt,
   OrchestratorMcpClientRequestId,
@@ -72,7 +72,7 @@ const OverviewTool = Tool.make("t3_overview", {
 
 const CardTool = Tool.make("t3_card", {
   description:
-    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_answer`: only their word moves it on. `needs_action`: only something they do. `news`: a result. `settled`: nothing left for them, takes the card away. The same `task` replaces its card. A merged change that people can't use yet, because it waits for a deploy or an app release, is not settled: keep it as `news` that says so.",
+    "Chief of Staff only. Puts one task's card in front of the user, above their text box, where it stays until they deal with it; they may not read the chat. `needs_answer`: only their word moves it on. `needs_action`: only something they do. `news`: finished work they get something from, or a problem they should know of; never progress, and never that work was passed on. `settled`: nothing left for them, takes the card away. The same `task` replaces its card. A merged change that people can't use yet, because it waits for a deploy or an app release, is not settled: keep it as `news` that says so. A pull request that only has to be merged needs no card and no question, however many there are: they have a merge list for those, see `t3_merge_list`.",
   parameters: Schema.Struct({
     task: ChiefCardTask.annotate({ description: "Short name of the task, kept for its life." }),
     state: Schema.Literals(["needs_answer", "needs_action", "news", "settled"]),
@@ -148,4 +148,52 @@ const NoteTool = Tool.make("t3_note", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButChiefs);
 
-export const StaffToolkit = Toolkit.make(LeadAssignTool, OverviewTool, CardTool, NoteTool);
+const MergeListTool = Tool.make("t3_merge_list", {
+  description:
+    "Chief of Staff and leads only. The user merges from one list above their text box, which holds every open pull request linked to a thread, in a safe order, with its checks. Say here what its page doesn't: what it brings, what could go wrong, what it waits for. Call it once a pull request is open, and again when any of that changes; each call replaces what was said about those it names. Then don't ask the user whether to merge.",
+  parameters: Schema.Struct({
+    pullRequests: Schema.Array(
+      Schema.Struct({
+        url: MergeNote.fields.url,
+        gain: MergeNote.fields.gain.annotate({
+          description:
+            "What people who use the project get from it, in under 80 characters, with a measured number if there is one. No Markdown.",
+        }),
+        risk: MergeNote.fields.risk.annotate({
+          description:
+            "high: money, sign-in, data or a migration could break, or it is hard to undo. low: a revert undoes it.",
+        }),
+        after: Schema.optional(MergeNote.fields.after).annotate({
+          description: "URLs of pull requests that must be merged first.",
+        }),
+        waitsFor: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(120))).annotate({
+          description:
+            "What must still happen before a merge is safe, such as a test on a phone, in under 60 characters. Leave out when it is ready.",
+        }),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
+  }),
+  success: Schema.Struct({
+    /** Linked to no thread, so the user's list doesn't have them. */
+    notListed: Schema.Array(Schema.String),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ChiefCards.ChiefCards,
+  ],
+})
+  .annotate(Tool.Title, "Update the merge list")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButStaff);
+
+export const StaffToolkit = Toolkit.make(
+  LeadAssignTool,
+  OverviewTool,
+  CardTool,
+  MergeListTool,
+  NoteTool,
+);

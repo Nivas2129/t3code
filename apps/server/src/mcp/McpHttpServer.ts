@@ -398,14 +398,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           ),
   });
-  const isChief = yield* Cache.make({
+  const staffRoles = yield* Cache.make({
     capacity: 1_000,
     timeToLive: Duration.minutes(1),
-    lookup: (threadId: ThreadId): Effect.Effect<boolean | undefined> =>
+    lookup: (threadId: ThreadId): Effect.Effect<McpInvocationContext.McpInvocationScope["staff"]> =>
       Option.isNone(projections)
         ? Effect.undefined
         : projections.value.getThreadShell(threadId).pipe(
-            Effect.map((thread) => (thread === null ? undefined : thread.staffRole === "chief")),
+            Effect.map((thread) => (thread === null ? undefined : (thread.staffRole ?? "none"))),
             Effect.orElseSucceed(() => undefined),
           ),
   });
@@ -495,8 +495,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
       limited.thread === undefined ? undefined : yield* lookupForge(limited.thread.threadId);
-    const chief =
-      limited.thread === undefined ? undefined : yield* Cache.get(isChief, limited.thread.threadId);
+    const staff =
+      limited.thread === undefined
+        ? undefined
+        : yield* Cache.get(staffRoles, limited.thread.threadId);
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -510,7 +512,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
-      ...(chief === undefined ? {} : { chief }),
+      ...(staff === undefined ? {} : { staff }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

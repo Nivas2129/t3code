@@ -105,10 +105,13 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
   ).toBe("auto");
 });
 
-it.effect("offers a chief's tools to chiefs, and to a thread nobody could look up", () =>
+it.effect("offers staff tools to staff, and to a thread nobody could look up", () =>
   Effect.gen(function* () {
-    const listed = (chief: boolean | undefined) =>
-      Effect.sync(McpInvocationContext.hiddenFromAllButChiefs).pipe(
+    const listed = (staff: McpInvocationContext.McpInvocationScope["staff"]) =>
+      Effect.sync(() => [
+        McpInvocationContext.hiddenFromAllButChiefs(),
+        McpInvocationContext.hiddenFromAllButStaff(),
+      ]).pipe(
         Effect.provideService(McpInvocationContext.McpInvocationContext, {
           environmentId: EnvironmentId.make("environment-1"),
           requestNamespace: "provider-session-1",
@@ -120,11 +123,12 @@ it.effect("offers a chief's tools to chiefs, and to a thread nobody could look u
           client: undefined,
           capabilities: new Set<never>(),
           issuedAt: 1,
-          ...(chief === undefined ? {} : { chief }),
+          ...(staff === undefined ? {} : { staff }),
         }),
       );
-    expect(yield* listed(true)).toBe(true);
-    expect(yield* listed(false)).toBe(false);
-    expect(yield* listed(undefined)).toBe(true);
+    expect(yield* listed("chief")).toEqual([true, true]);
+    expect(yield* listed("lead")).toEqual([false, true]);
+    expect(yield* listed("none")).toEqual([false, false]);
+    expect(yield* listed(undefined)).toEqual([true, true]);
   }),
 );

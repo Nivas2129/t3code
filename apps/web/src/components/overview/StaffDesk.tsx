@@ -10,11 +10,12 @@ import {
   resolveStaffInbox,
   type StaffInboxEntry,
 } from "@t3tools/client-runtime/state/staff-inbox";
+import { pullRequestPage } from "@t3tools/shared/mergeList";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, Undo2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 
@@ -30,6 +31,7 @@ import { useMarkThreadVisited } from "~/hooks/useThreadActions";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { useProject } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
 import { PersonCard } from "../people/PersonCard";
@@ -38,9 +40,10 @@ import { CardStack, type StackedCard } from "./CardStack";
 import { ChiefTaskCard } from "./ChiefTaskCard";
 import { crewById, type CrewMember } from "./crew";
 import { CrewFace } from "./CrewSprite";
-import { ReplyChips } from "./ReplyChips";
+import { MergeListCard, MergeListDialog, mergeRows } from "./MergeList";
+import { ReplyChips, UNDO_WINDOW_MS } from "./ReplyChips";
 import { ReplyField, TaskCard, TaskCardArrow, taskCardTitle } from "./TaskCard";
-import { cardId, cardKey, useChiefCards } from "./useChiefCards";
+import { cardId, cardKey, useChiefCards, useClearChiefCard, useMergeNotes } from "./useChiefCards";
 import { useOpenQuestion } from "./useOpenQuestion";
 import { useThreadCrew } from "./useThreadCrew";
 import { useWorkingWords } from "./useWorkingWords";
@@ -65,10 +68,13 @@ interface Row {
 }
 
 interface Answer {
+  readonly id: string;
   readonly thread: EnvironmentThreadShell;
   readonly member: CrewMember | undefined;
   readonly name: string;
   readonly words: string;
+  /** Takes it back before it goes out. */
+  readonly undo?: (() => void) | undefined;
 }
 const askKey = ({ thread, at }: Pick<StaffInboxEntry, "thread" | "at">) =>
   `${thread.environmentId}:${thread.id}:${at}`;
@@ -110,7 +116,13 @@ function Ask(props: {
     if (byMessage)
       useAnswered.setState(({ at }) => ({ at: new Map(at).set(thread.id, Date.now()) }));
     const chosen = options.find((option) => option.text === value);
-    props.onAnswered({ thread, member, name, words: chosen?.label ?? value });
+    props.onAnswered({
+      id: askKey(props.entry),
+      thread,
+      member,
+      name,
+      words: chosen?.label ?? value,
+    });
     return true;
   };
   const open = () => props.onOpenThread(thread.id, thread.environmentId);
@@ -180,11 +192,20 @@ function Ask(props: {
 
 /** Confirms an answer where its question stood, then folds away. */
 function Answered(props: { readonly answer: Answer; readonly onDone: () => void }) {
-  const { member, name, words } = props.answer;
+  const { member, name, words, undo } = props.answer;
+  const [open, setOpen] = useState(undo !== undefined);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns a timer: the way back closes when the answer goes out.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setOpen(false), UNDO_WINDOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   return (
     <div
       role="status"
-      className="crew-answered grid"
+      className={cn("grid", open ? "motion-safe:animate-step-in" : "crew-answered")}
+      // It is in full view already, so only the way out is left to play.
+      style={undo === undefined || open ? undefined : { animationDelay: "-0.2s" }}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) props.onDone();
       }}
@@ -195,17 +216,38 @@ function Answered(props: { readonly answer: Answer; readonly onDone: () => void 
         <span className="min-w-0 truncate text-muted-foreground" dir={textDirection(words)}>
           {words}
         </span>
-        <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0">
-          <path
-            d="M6.3 10.3l2.5 2.4 4.9-5"
-            fill="none"
-            strokeWidth={1.8}
-            strokeDasharray="12"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="stroke-success-foreground motion-safe:animate-check-draw"
-          />
-        </svg>
+        {open ? (
+          <span className="relative ms-auto shrink-0 overflow-hidden rounded-full">
+            <span
+              aria-hidden
+              className="undo-countdown absolute inset-0 bg-primary/25"
+              style={{ "--undo-window": `${UNDO_WINDOW_MS}ms` } as React.CSSProperties}
+            />
+            <Button
+              size="sm-pill"
+              variant="outline"
+              onClick={() => {
+                undo?.();
+                props.onDone();
+              }}
+            >
+              <Undo2Icon />
+              <T>Undo</T>
+            </Button>
+          </span>
+        ) : (
+          <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0">
+            <path
+              d="M6.3 10.3l2.5 2.4 4.9-5"
+              fill="none"
+              strokeWidth={1.8}
+              strokeDasharray="12"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="stroke-success-foreground motion-safe:animate-check-draw"
+            />
+          </svg>
+        )}
       </div>
     </div>
   );
@@ -340,6 +382,7 @@ export function StaffDesk(props: {
 
 function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThread: OpenThread }) {
   const { threadRef, onOpenThread } = props;
+  const gt = useGT();
   const now = useNowMinute();
   const projects = useChiefProjects();
   const threads = useChiefThreads();
@@ -348,6 +391,9 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
   const chiefCrew = useChiefCrew();
   const primary = usePrimaryEnvironmentId();
   const chiefCards = useChiefCards();
+  const mergeNotes = useMergeNotes();
+  const clearCard = useClearChiefCard();
+  const [listOpen, setListOpen] = useState(false);
   const [asked, setAsked] = useState<ReadonlyMap<string, string>>(new Map());
   const answeredAt = useAnswered((state) => state.at);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -414,6 +460,15 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
           )
           // A row keeps its place and its element, whichever thread speaks for it.
           .sort((left, right) => left.since.localeCompare(right.since));
+  const merges = role === "chief" ? mergeRows(threads, mergeNotes, now) : [];
+  const ready = merges.filter(({ hold }) => hold === null);
+  const readyPages = new Set(ready.map(({ page }) => page));
+  const onListMerged = ({ page }: { readonly page: string }) => {
+    const card = chiefCards.find(
+      ({ pullRequest }) => pullRequest !== null && pullRequestPage(pullRequest) === page,
+    );
+    if (card !== undefined) void clearCard(threadRef.environmentId, card, true);
+  };
   const askCard = (entry: StaffInboxEntry, said?: string): StackedCard => {
     const { thread } = entry;
     const project = projects.find(
@@ -459,10 +514,14 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
         // The chief's cards belong to its own chat, where its words about them are.
         ...chiefCards
           .filter(
-            ({ threadId, needs, projectId }) =>
+            ({ threadId, needs, projectId, pullRequest }) =>
               role === "chief" &&
               threadId === here?.id &&
               here.environmentId === primary &&
+              // It only waits for a merge, and that is on the list.
+              (needs === "answer" ||
+                pullRequest === null ||
+                !readyPages.has(pullRequestPage(pullRequest))) &&
               // A result its lead has a question about comes back once that is answered.
               (needs !== null ||
                 !asks.some(
@@ -485,13 +544,43 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
                   threadRef={threadRef}
                   card={card}
                   member={member}
-                  onAnswered={(words) =>
-                    here && setAnswer({ thread: here, member, name: card.title, words })
+                  onAnswered={(words, undo) =>
+                    here &&
+                    setAnswer({
+                      id: cardKey(card),
+                      thread: here,
+                      member,
+                      name: card.title,
+                      words,
+                      undo,
+                    })
                   }
                 />
               ),
             };
           }),
+        ...(ready.length === 0
+          ? []
+          : [
+              {
+                id: "merge-list",
+                // One more to merge is no reason to bring back what the user put off.
+                key: "merge-list",
+                needsUser: true,
+                since: ready.map(({ link }) => link.linkedAt).reduce((a, b) => (a > b ? a : b)),
+                title: gt`Ready to merge`,
+                member: chiefCrew,
+                content: (
+                  <MergeListCard
+                    rows={merges}
+                    member={chiefCrew}
+                    since={ready.map(({ link }) => link.linkedAt).reduce((a, b) => (a < b ? a : b))}
+                    onShowAll={() => setListOpen(true)}
+                    onMerged={onListMerged}
+                  />
+                ),
+              },
+            ]),
       ];
   return (
     <div
@@ -513,9 +602,17 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
         />
       ))}
       {answer === null ? null : (
-        <Answered key={answer.thread.id} answer={answer} onDone={() => setAnswer(null)} />
+        <Answered key={answer.id} answer={answer} onDone={() => setAnswer(null)} />
       )}
       <CardStack cards={cards} />
+      {role === "chief" ? (
+        <MergeListDialog
+          rows={merges}
+          open={listOpen}
+          onOpenChange={setListOpen}
+          onMerged={onListMerged}
+        />
+      ) : null}
       {rows.length === 0 ? null : rows.length > 1 && cards.length > 0 ? (
         <StillWorking rows={rows} />
       ) : (

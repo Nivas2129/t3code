@@ -469,6 +469,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "thread-send",
   ),
   t3_card: tool(["Put", "Putting", "Put", "a task in front of you"], "thread-send"),
+  t3_merge_list: tool(["Update", "Updating", "Updated", "the merge list"], "thread-send"),
   t3_note: tool(["Write", "Writing", "Wrote", "in the notebook"], "thread-send"),
   t3_overview: tool(["Look", "Looking", "Looked", "over all projects"], "thread-list"),
   t3_ally_send: tool(["Write", "Writing", "Wrote", "to an ally"], "thread-send"),

@@ -32,11 +32,32 @@ export const ChiefCard = Schema.Struct({
 });
 export type ChiefCard = typeof ChiefCard.Type;
 
+const PullRequestUrl = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(500),
+  Schema.isPattern(/^https?:\/\//),
+);
+
+/** What the staff knows about an open pull request that its page does not say. */
+export const MergeNote = Schema.Struct({
+  url: PullRequestUrl,
+  /** What the people who use the project get from it. */
+  gain: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  /** What can go wrong once it is merged. */
+  risk: Schema.Literals(["low", "medium", "high"]),
+  /** Pull requests that have to be merged before it. */
+  after: Schema.Array(PullRequestUrl).check(Schema.isMaxLength(10)),
+  /** What is still missing, in words. Null when it can be merged. */
+  waitsFor: Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(120))),
+});
+export type MergeNote = typeof MergeNote.Type;
+
 export const ChiefCardListInput = Schema.Struct({});
 export const ChiefCardList = Schema.Struct({
   cards: Schema.Array(ChiefCard),
   /** What the chiefs passed on lately, for the chat to show how it goes. */
   handOvers: Schema.Array(HandOver),
+  /** For the list of what is left to merge. Absent from an older server. */
+  mergeNotes: Schema.optional(Schema.Array(MergeNote)),
 });
 export type ChiefCardList = typeof ChiefCardList.Type;
 

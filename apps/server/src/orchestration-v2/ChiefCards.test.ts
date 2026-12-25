@@ -119,6 +119,23 @@ it.effect("makes a card for a report the chief made none for, and for nothing el
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("makes no card for a report the chief only passed on", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const sql = yield* SqlClient.SqlClient;
+    yield* say("step", "step-1", "user", { text: "Done", createdBy: "agent" });
+    yield* say("step", "step-2", "assistant", { text: "The lead has the next part of it now." });
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+      VALUES ('item', ${threadId}, 'step', 1, 'dynamic_tool', 'completed', '1',
+        ${JSON.stringify({ toolName: "mcp__t3-code__t3_lead_assign" })})
+    `;
+    yield* cards.finish({ threadId, runId: RunId.make("step") });
+    assert.isEmpty((yield* cards.list).cards);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("keeps a question the chief left in the chat until the user writes again", () =>
   Effect.gen(function* () {
     const cards = yield* ChiefCards.ChiefCards;
@@ -169,6 +186,27 @@ it.effect("keeps a no from a card in the notebook, and nothing of a yes", () =>
     assert.isEmpty(more);
     assert.deepInclude(note, { projectId: card.projectId, runId: RunId.make("no") });
     assert.include(note?.text, `"${card.title}": "No, keep the old ones"`);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps the newest word about a pull request", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const url = "https://github.com/acme/web/pull/7";
+    const note = {
+      url,
+      gain: "Opens faster",
+      risk: "high" as const,
+      after: [],
+      waitsFor: "A test",
+    };
+    yield* cards.noteMerges([note]);
+    yield* cards.noteMerges([
+      { ...note, url: `${url}/files`, risk: "low", after: [`${url}1`], waitsFor: null },
+    ]);
+    assert.deepEqual((yield* cards.list).mergeNotes, [
+      { ...note, risk: "low", after: [`${url}1`], waitsFor: null },
+    ]);
   }).pipe(Effect.provide(layerTest)),
 );
 
