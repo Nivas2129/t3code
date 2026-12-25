@@ -88,6 +88,17 @@ describe("fallbackTextGenerationModelSelection", () => {
 });
 
 describe("serverSettings helpers", () => {
+  it("lets go of a branch the user cleared, and keeps other projects' rules", () => {
+    const [one, two] = [ProjectId.make("one"), ProjectId.make("two")];
+    const rule = { review: true, upTo: "push" } as const;
+    const current = decodeServerSettings({
+      projectAfterWork: { [one]: { ...rule, base: "staging" }, [two]: rule },
+    });
+    expect(
+      applyServerSettingsPatch(current, { projectAfterWork: { [one]: rule } }).projectAfterWork,
+    ).toEqual({ [one]: rule, [two]: rule });
+  });
+
   it("translates a shipped client's idle compaction switch into a mode", () => {
     const off = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { idleCompaction: "off" });
     expect([off.idleCompaction, off.compactIdleThreads]).toEqual(["off", false]);

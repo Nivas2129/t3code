@@ -739,6 +739,10 @@ export function applyServerSettingsPatch(
     ...(mcpServersPatch !== undefined
       ? { mcpServers: mergeSettingsEntries(current.mcpServers, mcpServersPatch) }
       : {}),
+    // Each rule is replaced whole: deepMerge would keep a branch the user cleared.
+    ...(patch.projectAfterWork !== undefined
+      ? { projectAfterWork: { ...current.projectAfterWork, ...patch.projectAfterWork } }
+      : {}),
     ...(patch.disabledSkills !== undefined ? { disabledSkills: patch.disabledSkills } : {}),
     ...(patch.sourceControlWriterModelSelection !== undefined
       ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }
