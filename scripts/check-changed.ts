@@ -16,10 +16,10 @@
 // Uncommitted and untracked files count. Affected packages come from
 // .github/scripts/ci-changes.cjs, the same mapping CI uses to gate its jobs.
 // The steps run side by side within a budget derived from the machine's cores
-// and available memory, and each prints its output when it finishes. A step
-// running past the timeout is killed with its process group and reported as
-// TIMEOUT. A rerun on exactly the files of the last passing run prints that
-// run's summary.
+// and available memory (one at a time on a Mac with 16 GB or less), and each
+// prints its output when it finishes. A step running past the timeout is killed
+// with its process group and reported as TIMEOUT. A rerun on exactly the files
+// of the last passing run prints that run's summary.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
@@ -49,10 +49,24 @@ import { vitePlusCommand } from "./check-changed-command.ts";
 
 const GiB = 1024 ** 3;
 
+// Total memory says nothing about what is free, and a Mac this size rarely has
+// room for two heavy steps beside the apps already open.
+export const isLowMemoryMac = (platform: NodeJS.Platform, totalBytes: number) =>
+  platform === "darwin" && totalBytes <= 16 * GiB;
+
 // A typecheck or test step can take several cores and gigabytes of memory, so
-// allow one step per two cores and per 6 GiB of available memory.
-export const defaultConcurrency = (cores: number, availableBytes: number) =>
-  Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
+// allow one step per two cores and per 6 GiB of memory. macOS counts its file
+// cache as used, so available memory there would starve a large Mac.
+export const defaultConcurrency = (machine: {
+  readonly platform: NodeJS.Platform;
+  readonly cores: number;
+  readonly totalBytes: number;
+  readonly availableBytes: number;
+}) => {
+  if (isLowMemoryMac(machine.platform, machine.totalBytes)) return 1;
+  const bytes = machine.platform === "darwin" ? machine.totalBytes : machine.availableBytes;
+  return Math.max(1, Math.min(Math.floor(machine.cores / 2), Math.floor(bytes / (6 * GiB))));
+};
 
 export type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
@@ -354,16 +368,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   const root = yield* path.fromFileUrl(new URL("..", import.meta.url));
   const inRoot = (file: string) => path.join(root, file);
 
-  // macOS counts its file cache as used, so available memory there would
-  // starve a large Mac. Elsewhere availableMemory() honors a cgroup limit.
   const platform = yield* HostProcess.Platform;
+  const totalBytes = NodeOS.totalmem();
   const concurrency = Option.getOrElse(
     yield* override("concurrency", input.concurrency, "CHECK_CHANGED_CONCURRENCY"),
     () =>
-      defaultConcurrency(
-        NodeOS.availableParallelism(),
-        platform === "darwin" ? NodeOS.totalmem() : process.availableMemory(),
-      ),
+      defaultConcurrency({
+        platform,
+        cores: NodeOS.availableParallelism(),
+        totalBytes,
+        // Honors a cgroup limit.
+        availableBytes: process.availableMemory(),
+      }),
   );
   const timeoutSeconds = Option.getOrElse(
     yield* override("timeout", input.timeout, "CHECK_CHANGED_TIMEOUT"),
@@ -687,7 +703,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
           },
         ]
       : []),
-    ...(runKnip ? [command("knip", ["run", "knip:check"])] : []),
+    // Knip can peak above 4 GB, so on a low-memory Mac it runs alone even when the budget is raised.
+    ...(runKnip
+      ? [
+          {
+            ...command("knip", ["run", "knip:check"]),
+            weight: isLowMemoryMac(platform, totalBytes) ? concurrency : 1,
+          },
+        ]
+      : []),
     ...graphql.map((dir) =>
       command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
     ),
@@ -798,7 +822,7 @@ export const checkChangedCommand = Command.make(
     ),
     concurrency: Flag.Int("concurrency").pipe(
       Flag.withDescription(
-        "Budget of parallel steps and typecheck workers; also CHECK_CHANGED_CONCURRENCY. Defaults to one per two cores and per 6 GiB of available memory.",
+        "Budget of parallel steps and typecheck workers; also CHECK_CHANGED_CONCURRENCY. Defaults to one per two cores and per 6 GiB of available memory, or 1 on a Mac with 16 GB or less.",
       ),
       Flag.optional,
     ),
