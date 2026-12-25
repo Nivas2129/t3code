@@ -2390,7 +2390,9 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const staffRole = activeThreadShell?.source.staffRole;
+  const role = activeThreadShell?.source.staffRole;
+  // A teacher's chat opened by itself is an ordinary one.
+  const staffRole = role === "teacher" ? undefined : role;
   const crewChat = crewView && !embedded && !poppedOut && staffRole !== undefined;
   const detailsCardThread = embedded || crewChat ? null : activeThreadRef;
   const threadPanelInlineOpen = useRightPanelStore((state) =>

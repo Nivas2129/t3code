@@ -615,7 +615,7 @@ export const sameThreadGroup = (
  * A thread that runs other threads instead of doing the work itself: the one chief the user talks
  * to, or the lead of one project.
  */
-export const OrchestrationV2StaffRole = Schema.Literals(["chief", "lead"]);
+export const OrchestrationV2StaffRole = Schema.Literals(["chief", "lead", "teacher"]);
 export type OrchestrationV2StaffRole = typeof OrchestrationV2StaffRole.Type;
 
 export const OrchestrationV2AppThread = Schema.Struct({

@@ -55,7 +55,8 @@ export function resolveCrewFloor(
     if (
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
-      thread.source.staffRole === "chief"
+      thread.source.staffRole === "chief" ||
+      thread.source.staffRole === "teacher"
     )
       continue;
     const key = keyOf(thread.environmentId, thread.projectId);

@@ -15,6 +15,7 @@
     "./ally": "./src/ally.ts",
     "./chiefCard": "./src/chiefCard.ts",
     "./handOver": "./src/handOver.ts",
+    "./learn": "./src/learn.ts",
     "./threadCosts": "./src/threadCosts.ts",
     "./assets": "./src/assets.ts",
     "./assistantCitations": "./src/assistantCitations.ts",

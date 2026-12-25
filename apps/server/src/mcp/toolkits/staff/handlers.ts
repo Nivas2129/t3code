@@ -188,7 +188,7 @@ const handlers = {
   t3_merge_list: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { caller, threads } = yield* readCaller();
-      if (caller?.staffRole === undefined)
+      if (caller?.staffRole !== "chief" && caller?.staffRole !== "lead")
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
           message:

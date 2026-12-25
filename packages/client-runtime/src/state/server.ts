@@ -1763,6 +1763,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:chief-cards:live",
       tag: WS_METHODS.chiefCardsSubscribe,
     }),
+    learnLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:learn:live",
+      tag: WS_METHODS.learnSubscribe,
+    }),
+    learnBoardLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:learn-board:live",
+      tag: WS_METHODS.learnSubscribeBoard,
+    }),
     homeWidgetsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
@@ -2122,6 +2130,26 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.scheduledTasksSetEnabled,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    learnStart: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:start",
+      tag: WS_METHODS.learnStart,
+    }),
+    learnAnswer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:answer",
+      tag: WS_METHODS.learnAnswer,
+    }),
+    learnRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:run",
+      tag: WS_METHODS.learnRun,
+    }),
+    learnRecall: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:recall",
+      tag: WS_METHODS.learnRecall,
+    }),
+    learnNote: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:note",
+      tag: WS_METHODS.learnNote,
     }),
     clearChiefCard: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:chief-cards:clear",

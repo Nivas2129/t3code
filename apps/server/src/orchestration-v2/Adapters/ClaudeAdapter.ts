@@ -2943,6 +2943,16 @@ const subagentInstructions =
  * these, and T3 Code's own tools.
  */
 const CLAUDE_STAFF_TOOLS = ["AskUserQuestion", "ExitPlanMode", "ToolSearch"];
+/** A teacher tries out what it teaches and looks it up. It asks on its board, not in the chat. */
+const CLAUDE_TEACHER_TOOLS = [
+  "Bash",
+  "Read",
+  "Write",
+  "Edit",
+  "WebSearch",
+  "WebFetch",
+  "ToolSearch",
+];
 /** Staff talk; they don't read code. Every request rereads the context, so theirs compacts early. */
 const CLAUDE_STAFF_AUTO_COMPACT_WINDOW = 150_000;
 
@@ -3029,7 +3039,11 @@ export function makeClaudeQueryOptions(input: {
     ? { resume: input.nativeThreadId }
     : { sessionId: input.nativeThreadId };
   const selectedTools =
-    input.staffRole === undefined ? (input.tools ?? CLAUDE_CODE_PRESET_TOOLS) : CLAUDE_STAFF_TOOLS;
+    input.staffRole === undefined
+      ? (input.tools ?? CLAUDE_CODE_PRESET_TOOLS)
+      : input.staffRole === "teacher"
+        ? CLAUDE_TEACHER_TOOLS
+        : CLAUDE_STAFF_TOOLS;
   const selectionSettings =
     Object.keys(compiledSelection.settings).length === 0
       ? undefined
@@ -3179,7 +3193,7 @@ export function makeClaudeQueryOptions(input: {
           helperModelInstructions(
             input.staffRole === undefined ? environment?.CLAUDE_CODE_SUBAGENT_MODEL : undefined,
           ) +
-          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
+          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined || input.staffRole === "teacher"
             ? ""
             : t3CodeOrchestrationInstructions({
                 widgetRouting: input.homeWidgetsAvailable === true,

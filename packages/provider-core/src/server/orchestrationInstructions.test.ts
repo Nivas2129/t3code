@@ -161,7 +161,7 @@ describe("T3 device instructions", () => {
       runtimePolicy: { cwd: null, staffRole: "lead" },
     });
     assert.include(leadBlock, "<staff_role>");
-    for (const staffRole of ["chief", "lead"] as const)
+    for (const staffRole of ["chief", "lead", "teacher"] as const)
       assert.isBelow(
         new TextEncoder().encode(buildStaffRoleInstructions({ staffRole })).length,
         4_000,

@@ -119,6 +119,7 @@ export function staffOverview(input: {
     .filter(
       (thread) =>
         thread.id !== input.callerId &&
+        thread.staffRole !== "teacher" &&
         thread.lineage.relationshipToParent !== "subagent" &&
         (own === undefined || chiefOfThread(all, thread) === own),
     )
@@ -149,7 +150,9 @@ export function staffOverview(input: {
         threadId: thread.id,
         link: input.linkOf(thread),
         project: titles.get(thread.projectId) ?? thread.projectId,
-        ...(thread.staffRole === undefined ? {} : { role: thread.staffRole }),
+        ...(thread.staffRole === "chief" || thread.staffRole === "lead"
+          ? { role: thread.staffRole }
+          : {}),
         state,
         at,
         ...(text === ""

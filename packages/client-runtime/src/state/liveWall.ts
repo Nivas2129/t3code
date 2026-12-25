@@ -29,6 +29,7 @@ export function resolveLiveWall(
       !tiles.has(thread.id) &&
       thread.archivedAt === null &&
       thread.source.staffRole !== "chief" &&
+      thread.source.staffRole !== "teacher" &&
       at !== null &&
       (toSortableTimestamp(at) ?? 0) >= options.since
     )

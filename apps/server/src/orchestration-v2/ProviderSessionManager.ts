@@ -652,8 +652,15 @@ export const layerWithOptions = (
             settingsRead = settings;
             const thread = yield* projectionStore.getThread(threadId);
             // Whatever any of these could do is a worker's job, and a server can be a shell too.
+            // A teacher runs code and reads the web itself, and needs nothing beyond that.
             if (thread.staffRole !== undefined)
-              return { mcpProject: undefined, browser: false, device: false, tools: STAFF_TOOLS };
+              return {
+                mcpProject: undefined,
+                browser: false,
+                device: false,
+                tools:
+                  thread.staffRole === "teacher" ? EMPTY_MCP_PROVIDER_SESSION_TOOLS : STAFF_TOOLS,
+              };
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),
               tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),

@@ -3,7 +3,7 @@ import { effectiveSnoozed } from "./threadSettled.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
 import { hasUnseenCompletion, resolveThreadListRowStatus } from "./threadStatus.ts";
 
-/** The chief, or a project's lead: rows of their own rather than threads in the list. */
+/** The chief, a project's lead or a teacher: rows of their own rather than threads in the list. */
 export const isStaffThread = (thread: Pick<EnvironmentThreadShell, "source">): boolean =>
   thread.source.staffRole !== undefined;
 
@@ -52,7 +52,13 @@ export function resolveStaffInbox(
   const feed: Array<StaffInboxEntry> = [];
   const later: Array<EnvironmentThreadShell> = [];
   for (const thread of threads) {
-    if (thread.archivedAt !== null || thread.deletedAt !== null) continue;
+    if (
+      thread.archivedAt !== null ||
+      thread.deletedAt !== null ||
+      // The Learn page says what waits there.
+      thread.source.staffRole === "teacher"
+    )
+      continue;
     if (effectiveSnoozed(thread, options)) {
       later.push(thread);
       continue;

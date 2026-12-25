@@ -19,6 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as Allies from "../ally/Allies.ts";
+import * as Learn from "../learn/Learn.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -331,6 +332,7 @@ const layerPeersAndHandoff = Layer.mergeAll(
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
+  Layer.provide(Learn.layer),
   Layer.provide(layerPeersAndHandoff),
 );
 
@@ -368,7 +370,13 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
       Effect.gen(function* () {
         const mcp = yield* McpServer.McpServer;
         const alwaysLoad = mcp.tools
-          .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
+          .filter(
+            ({ tool, annotations }) =>
+              tool._meta?.["anthropic/alwaysLoad"] !== undefined &&
+              // Only a teacher is offered its board.
+              Context.getOrUndefined(annotations, McpSchema.EnabledWhen) !==
+                McpInvocationContext.hiddenFromAllButTeachers,
+          )
           .map(({ tool }) => [tool.name, tool._meta]);
         expect(alwaysLoad).toEqual([
           ["t3_background_wait", { "anthropic/alwaysLoad": true }],
@@ -398,6 +406,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                   // Only the staff has these; every other thread pays for the rest.
                   enabledWhen !== McpInvocationContext.hiddenFromAllButChiefs &&
                   enabledWhen !== McpInvocationContext.hiddenFromAllButStaff &&
+                  enabledWhen !== McpInvocationContext.hiddenFromAllButTeachers &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly
                 );
               })

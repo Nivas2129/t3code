@@ -193,6 +193,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as PromptHabits from "./orchestration-v2/PromptHabits.ts";
 import * as RunLog from "./orchestration-v2/RunLog.ts";
 import * as RunReply from "./orchestration-v2/RunReply.ts";
+import * as Learn from "./learn/Learn.ts";
 import * as StaffThreads from "./orchestration-v2/StaffThreads.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
@@ -3501,6 +3502,7 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const allies = yield* Allies.Allies;
         const chiefCards = yield* ChiefCards.ChiefCards;
+        const learn = yield* Learn.Learn;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -4103,6 +4105,14 @@ const layerWsRpc = (
           [WS_METHODS.alliesRemove]: (input) => allies.remove(input.allyId).pipe(Effect.as({})),
           [WS_METHODS.chiefCardsSubscribe]: (_input) => chiefCards.subscribe(),
           [WS_METHODS.chiefCardsClear]: (input) => chiefCards.clear(input).pipe(Effect.as({})),
+          [WS_METHODS.learnSubscribe]: () => learn.subscribe(),
+          [WS_METHODS.learnSubscribeBoard]: ({ threadId }) => learn.subscribeBoard(threadId),
+          [WS_METHODS.learnStart]: (input) =>
+            learn.start(input).pipe(Effect.map((threadId) => ({ threadId }))),
+          [WS_METHODS.learnAnswer]: (input) => learn.answer(input).pipe(Effect.as({})),
+          [WS_METHODS.learnRun]: (input) => learn.run(input),
+          [WS_METHODS.learnRecall]: (input) => learn.recall(input).pipe(Effect.as({})),
+          [WS_METHODS.learnNote]: (input) => learn.note(input).pipe(Effect.as({})),
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
@@ -5386,6 +5396,7 @@ export const layer = Layer.unwrap(
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const allies = yield* Allies.Allies;
     const chiefCards = yield* ChiefCards.ChiefCards;
+    const learn = yield* Learn.Learn;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -5437,7 +5448,12 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(Allies.Allies, allies)),
-              Layer.provide(Layer.succeed(ChiefCards.ChiefCards, chiefCards)),
+              Layer.provide(
+                Layer.merge(
+                  Layer.succeed(ChiefCards.ChiefCards, chiefCards),
+                  Layer.succeed(Learn.Learn, learn),
+                ),
+              ),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),

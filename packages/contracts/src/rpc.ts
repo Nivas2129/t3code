@@ -535,6 +535,19 @@ import {
   ChiefCardListInput,
 } from "./chiefCard.ts";
 import {
+  LearnAnswerInput,
+  LearnBoard,
+  LearnBoardInput,
+  LearnError,
+  LearnNoteInput,
+  LearnRecallInput,
+  LearnRun,
+  LearnRunInput,
+  LearnStartInput,
+  LearnStartResult,
+  LearnState,
+} from "./learn.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -765,6 +778,13 @@ export const WS_METHODS = {
   alliesRemove: "allies.remove",
   chiefCardsSubscribe: "chiefCards.subscribe",
   chiefCardsClear: "chiefCards.clear",
+  learnSubscribe: "learn.subscribe",
+  learnSubscribeBoard: "learn.subscribeBoard",
+  learnStart: "learn.start",
+  learnAnswer: "learn.answer",
+  learnRun: "learn.run",
+  learnRecall: "learn.recall",
+  learnNote: "learn.note",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2852,6 +2872,50 @@ const WsChiefCardsClearRpc = Rpc.make(WS_METHODS.chiefCardsClear, {
   error: Schema.Union([ChiefCardError, EnvironmentAuthorizationError]),
 });
 
+const WsLearnSubscribeRpc = Rpc.make(WS_METHODS.learnSubscribe, {
+  payload: Schema.Struct({}),
+  success: LearnState,
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsLearnSubscribeBoardRpc = Rpc.make(WS_METHODS.learnSubscribeBoard, {
+  payload: LearnBoardInput,
+  success: LearnBoard,
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsLearnStartRpc = Rpc.make(WS_METHODS.learnStart, {
+  payload: LearnStartInput,
+  success: LearnStartResult,
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
+const WsLearnAnswerRpc = Rpc.make(WS_METHODS.learnAnswer, {
+  payload: LearnAnswerInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
+const WsLearnRunRpc = Rpc.make(WS_METHODS.learnRun, {
+  payload: LearnRunInput,
+  success: LearnRun,
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
+const WsLearnRecallRpc = Rpc.make(WS_METHODS.learnRecall, {
+  payload: LearnRecallInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
+const WsLearnNoteRpc = Rpc.make(WS_METHODS.learnNote, {
+  payload: LearnNoteInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -3041,6 +3105,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsAlliesRemoveRpc,
   WsChiefCardsSubscribeRpc,
   WsChiefCardsClearRpc,
+  WsLearnSubscribeRpc,
+  WsLearnSubscribeBoardRpc,
+  WsLearnStartRpc,
+  WsLearnAnswerRpc,
+  WsLearnRunRpc,
+  WsLearnRecallRpc,
+  WsLearnNoteRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

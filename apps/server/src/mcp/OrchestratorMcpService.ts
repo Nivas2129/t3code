@@ -4379,7 +4379,9 @@ const make = Effect.gen(function* () {
       yield* assertLiveCallerForOtherThread(scope, parent, target);
       // The chief and leads report to each other, whatever access each project gives its threads.
       const betweenStaff =
-        parent?.thread.staffRole !== undefined && target.thread.staffRole !== undefined;
+        parent?.thread.staffRole !== undefined &&
+        parent.thread.staffRole !== "teacher" &&
+        target.thread.staffRole !== undefined;
       if (!betweenStaff) yield* assertTargetWithinLimits(limits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread);
 

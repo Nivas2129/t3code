@@ -270,6 +270,8 @@ export function startThreadNotifications(
       notificationsOnlyWhenNeeded,
     } = getClientSettings();
     const { chiefs } = readEnvironmentSettings(environmentId);
+    // A learner is on the page, or comes back to it when they like.
+    if (kind === "completion" && thread.source.staffRole === "teacher") return;
     // The chief or lead who gave out the work says how it went, once.
     if (
       chiefOfStaffEnabled &&

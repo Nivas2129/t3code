@@ -71,6 +71,7 @@ import {
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
+  GraduationCapIcon,
   InboxIcon,
   LayoutGridIcon,
   LayoutListIcon,
@@ -2073,6 +2074,14 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["inbox", "needs you", "notifications"],
       icon: <InboxIcon className={ITEM_ICON_CLASS} />,
       run: () => navigate({ to: "/inbox" }),
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:learn",
+      title: gt`Learn something`,
+      searchTerms: ["learn", "teach me", "teacher", "lesson", "study", "practice"],
+      icon: <GraduationCapIcon className={ITEM_ICON_CLASS} />,
+      run: () => navigate({ to: "/learn" }),
     });
     for (const chief of chiefs) {
       if (chief === activeChief) continue;

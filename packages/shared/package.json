@@ -57,6 +57,8 @@
     "./Quiescence": "./src/Quiescence.ts",
     "./schemaJson": "./src/schemaJson.ts",
     "./chiefNotebook": "./src/chiefNotebook.ts",
+    "./learnMemory": "./src/learnMemory.ts",
+    "./learnMessages": "./src/learnMessages.ts",
     "./mergeList": "./src/mergeList.ts",
     "./privateText": "./src/privateText.ts",
     "./clientSettingsFile": "./src/clientSettingsFile.ts",

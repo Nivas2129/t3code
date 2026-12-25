@@ -184,7 +184,7 @@ export interface McpInvocationScope {
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
   /** What the calling thread is on the user's staff; `/mcp` reads it per request. */
-  readonly staff?: "chief" | "lead" | "none";
+  readonly staff?: "chief" | "lead" | "teacher" | "none";
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -255,7 +255,20 @@ export const hiddenFromAllButChiefs = (): boolean => {
 export const hiddenFromAllButStaff = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope === undefined || (scope.thread !== undefined && scope.staff !== "none");
+  return (
+    scope === undefined ||
+    (scope.thread !== undefined && scope.staff !== "none" && scope.staff !== "teacher")
+  );
+};
+
+/** `McpSchema.EnabledWhen` for the board and the map of the Learn page. */
+export const hiddenFromAllButTeachers = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return (
+    scope === undefined ||
+    (scope.thread !== undefined && (scope.staff === undefined || scope.staff === "teacher"))
+  );
 };
 
 /** `hiddenFromOutsideClients`, and hidden from a thread whose provider cannot hold for background work. */

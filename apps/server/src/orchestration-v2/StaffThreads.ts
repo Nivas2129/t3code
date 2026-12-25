@@ -40,6 +40,12 @@ export class StaffThreads extends Context.Service<
     readonly ensure: (
       input: StaffThreadEnsureInput,
     ) => Effect.Effect<StaffThreadEnsureResult, StaffThreadError>;
+    /** A new teacher, for one subject, on the account and model of the named chief. */
+    readonly openTeacher: (input: {
+      readonly title: string;
+      readonly chiefId: string | undefined;
+      readonly modelSelection: ModelSelection | undefined;
+    }) => Effect.Effect<ThreadId, StaffThreadError>;
   }
 >()("t3/orchestration-v2/StaffThreads") {}
 
@@ -60,6 +66,7 @@ const make = Effect.gen(function* () {
     readonly projectId: ProjectId;
     readonly modelSelection: ModelSelection | undefined;
     readonly chief?: Chief | undefined;
+    readonly title?: string;
   }) {
     const project = yield* projects.getById(input.projectId).pipe(
       Effect.mapError(fail("Could not read the project.")),
@@ -94,11 +101,12 @@ const make = Effect.gen(function* () {
         threadId,
         projectId: project.id,
         title:
-          input.staffRole === "lead"
+          input.title ??
+          (input.staffRole === "lead"
             ? `${project.title} lead`
             : input.chief === undefined
               ? "Chief of Staff"
-              : `${input.chief.name} Chief of Staff`,
+              : `${input.chief.name} Chief of Staff`),
         titleRenamed: true,
         modelSelection,
         runtimeMode: settings.defaultRuntimeMode,
@@ -123,17 +131,34 @@ const make = Effect.gen(function* () {
     Effect.mapError(fail("Could not save the Chief of Staff's thread.")),
   );
 
+  const scratchProjectId = managedFolders.ensureScratchProject.pipe(
+    Effect.map(({ projectId }) => projectId),
+    Effect.mapError((cause) => new StaffThreadError({ reason: cause.message, cause })),
+  );
+
+  const openTeacher: StaffThreads["Service"]["openTeacher"] = Effect.fn("StaffThreads.openTeacher")(
+    function* ({ title, chiefId, modelSelection }) {
+      const { chiefs } = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(fail("Could not read the settings.")),
+      );
+      const { threadId } = yield* create({
+        staffRole: "teacher",
+        projectId: yield* scratchProjectId,
+        modelSelection,
+        chief: chiefs.find(({ id }) => id === chiefId) ?? chiefs[0],
+        title,
+      });
+      return threadId;
+    },
+  );
+
   const ensure: StaffThreads["Service"]["ensure"] = Effect.fn("StaffThreads.ensure")(
     function* (input) {
       const staffRole = input.projectId === undefined ? "chief" : "lead";
       return yield* locks.withLock(
         input.projectId ?? "chief",
         Effect.gen(function* () {
-          const projectId =
-            input.projectId ??
-            (yield* managedFolders.ensureScratchProject.pipe(
-              Effect.mapError((cause) => new StaffThreadError({ reason: cause.message, cause })),
-            )).projectId;
+          const projectId = input.projectId ?? (yield* scratchProjectId);
           // ponytail: reads every active shell of the project; index the role if projects get huge.
           const { threads: active } = yield* threads
             .getShellSnapshot({ projectId })
@@ -168,7 +193,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return StaffThreads.of({ ensure });
+  return StaffThreads.of({ ensure, openTeacher });
 });
 
 export const layer = Layer.effect(StaffThreads, make);

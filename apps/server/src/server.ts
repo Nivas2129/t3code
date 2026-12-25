@@ -224,6 +224,7 @@ import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as Allies from "./ally/Allies.ts";
+import * as Learn from "./learn/Learn.ts";
 import * as ChiefCards from "./orchestration-v2/ChiefCards.ts";
 import * as AllyMail from "./ally/AllyMail.ts";
 import * as GuestHttp from "./guest/http.ts";
@@ -1089,7 +1090,11 @@ const layerMakeRoutes = Layer.mergeAll(
   // Other people's Chiefs of Staff, for clients, the chief's tool and the mail routes, and what
   // the chiefs want the user to see, for clients and their own tool.
   Layer.provide(
-    Layer.merge(Allies.layer.pipe(Layer.provideMerge(AllyMail.layer)), ChiefCards.layer),
+    Layer.mergeAll(
+      Allies.layer.pipe(Layer.provideMerge(AllyMail.layer)),
+      ChiefCards.layer,
+      Learn.layer.pipe(Layer.provide(ProcessRunner.layer)),
+    ),
   ),
   // Moving a thread to a linked environment, from Settings, menus and agents,
   // and applying one moved here (t3_thread_import).

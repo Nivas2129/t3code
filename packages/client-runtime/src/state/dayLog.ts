@@ -48,14 +48,16 @@ export function withLiveRuns(
 ): ReadonlyArray<RunLogEntry> {
   const byId = new Map(runs.map((run) => [run.runId, run]));
   for (const { latestRun: run, ...thread } of threads) {
-    if (run?.startedAt == null) continue;
+    const role = thread.source.staffRole ?? null;
+    // Lessons are no work.
+    if (run?.startedAt == null || role === "teacher") continue;
     const at = Date.parse(run.startedAt);
     if (at < window.since || at >= window.until) continue;
     byId.set(run.runId, {
       ...(byId.get(run.runId) ?? {
         runId: run.runId,
         projectId: thread.projectId,
-        staffRole: thread.source.staffRole ?? null,
+        staffRole: role,
         startedAt: run.startedAt,
         byUser: thread.latestUserAuthoredMessageAt === thread.latestUserMessageAt,
       }),

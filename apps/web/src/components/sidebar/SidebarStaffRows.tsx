@@ -6,7 +6,7 @@ import { resolveStaffInbox } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { InboxIcon, LayoutListIcon, UserPlusIcon } from "lucide-react";
+import { GraduationCapIcon, InboxIcon, LayoutListIcon, UserPlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
@@ -19,6 +19,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { crewById } from "../overview/crew";
 import { CrewFace } from "../overview/CrewSprite";
 import { useChiefCards } from "../overview/useChiefCards";
+import { useDueRecalls } from "../learn/useLearn";
 import { openAddPerson, peopleIn, usePeople, needsUser } from "../people/usePeople";
 import { useSidebarMobile } from "../ui/sidebar";
 
@@ -169,6 +170,7 @@ export function SidebarStaffRows(props: {
   const chiefCrew = useChiefCrew();
   const waiting = resolveStaffInbox(props.threads, { now }).focus.length;
   const cardsWaiting = needingCards(useChiefCards(), chief?.id);
+  const fading = useDueRecalls().length;
   const leave = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -201,6 +203,26 @@ export function SidebarStaffRows(props: {
           }
         >
           <T>Inbox</T>
+        </StaffRow>
+        <StaffRow
+          icon={<GraduationCapIcon aria-hidden className="text-sidebar-muted-foreground" />}
+          active={pathname.startsWith("/learn")}
+          onClick={() => {
+            leave();
+            void navigate({ to: "/learn" });
+          }}
+          trailing={
+            fading > 0 ? (
+              <span className="text-xs tabular-nums text-sidebar-muted-foreground">
+                <span className="sr-only">
+                  <T>Ideas to go over</T>{" "}
+                </span>
+                {fading}
+              </span>
+            ) : null
+          }
+        >
+          <T context="page where the user is taught">Learn</T>
         </StaffRow>
         {people.map((person) => {
           const member = crewById(person.character);

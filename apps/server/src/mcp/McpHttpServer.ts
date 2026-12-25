@@ -116,6 +116,8 @@ import {
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
 import * as AllyHandlers from "./toolkits/ally/handlers.ts";
 import { AllyToolkit } from "./toolkits/ally/tools.ts";
+import * as LearnHandlers from "./toolkits/learn/handlers.ts";
+import { LearnToolkit } from "./toolkits/learn/tools.ts";
 import * as StaffHandlers from "./toolkits/staff/handlers.ts";
 import { StaffToolkit } from "./toolkits/staff/tools.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
@@ -1682,6 +1684,9 @@ const layerAllyToolkit = servedToolkitRegistration(AllyToolkit, AllyHandlers.lay
 const layerStaffToolkit = servedToolkitRegistration(StaffToolkit, StaffHandlers.layer).pipe(
   Layer.provide(OrchestratorMcpService.layer),
 );
+const layerLearnToolkit = servedToolkitRegistration(LearnToolkit, LearnHandlers.layer).pipe(
+  Layer.provide(HtmlRender.layer),
+);
 
 const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   WorktreeToolkit,
@@ -1801,6 +1806,7 @@ export const layerTools = Layer.mergeAll(
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerStaffToolkit,
+  layerLearnToolkit,
   layerAllyToolkit,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
