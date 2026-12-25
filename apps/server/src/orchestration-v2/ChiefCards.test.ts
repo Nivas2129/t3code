@@ -3,13 +3,17 @@ import { MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSc
 import { ALLY_CHIEF_MESSAGE_PREFIX } from "@t3tools/contracts/ally";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
 import * as ChiefCards from "./ChiefCards.ts";
 
-const layerTest = ChiefCards.layerStore.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+const layerTest = ChiefCards.layerStore.pipe(
+  Layer.provideMerge(Layer.merge(SqlitePersistence.layerMemory, ServerSettings.layerTest())),
+);
 
 const threadId = ThreadId.make("chief");
 const card = {
@@ -140,6 +144,41 @@ it.effect("keeps a question the chief left in the chat until the user writes aga
       (yield* cards.list).cards.map(({ task }) => task),
       [card.task],
     );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps a no from a card in the notebook, and nothing of a yes", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const answer = (id: string, words: string, about = card.title) =>
+      Effect.gen(function* () {
+        yield* cards.put(card);
+        yield* say(id, `${id}-1`, "user", {
+          text: `About "${about}": ${words}`,
+          createdBy: "user",
+        });
+        yield* cards.clear((yield* cards.list).cards[0]!);
+        yield* cards.finish({ threadId, runId: RunId.make(id) });
+        return (yield* settings.getSettings).chiefNotes[threadId] ?? [];
+      });
+    assert.isEmpty(yield* answer("yes", "Merge it"));
+    // Not one of the cards, so it is only something the user wrote.
+    assert.isEmpty(yield* answer("other", "No", "Something else"));
+    const [note, ...more] = yield* answer("no", "No, keep the old ones");
+    assert.isEmpty(more);
+    assert.deepInclude(note, { projectId: card.projectId, runId: RunId.make("no") });
+    assert.include(note?.text, `"${card.title}": "No, keep the old ones"`);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("shows the cards before it knows what was passed on", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    yield* cards.put(card);
+    const [first, second] = yield* cards.subscribe().pipe(Stream.take(2), Stream.runCollect);
+    assert.equal(first?.cards.length, 1);
+    assert.deepEqual(second, first);
   }).pipe(Effect.provide(layerTest)),
 );
 

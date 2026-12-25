@@ -94,10 +94,28 @@ function hasKnownForge(host: string, project: OrchestrationProjectShell | undefi
   return projectHost.kind !== "unknown" && projectHost.host?.toLowerCase() === host;
 }
 
+const DEFAULT_HOST = "github.com";
+
+/** Agents name a repository by its page too, whose host then says where it is. */
+function repositoryPage(repository: string) {
+  const [, scheme, host = "", path] =
+    /^(https?:\/\/)?([^/\s]+\.[^/\s]+)\/([^/\s]+\/\S+?)(?:\.git)?\/?$/i.exec(repository) ?? [];
+  // A GitLab group may have a dot in its name as well.
+  const known =
+    scheme !== undefined ||
+    sourceControlDefinitions.findByPublicHost(host.toLowerCase()) !== undefined;
+  return path === undefined || !known ? undefined : { host, repository: path };
+}
+
 export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(function* (
-  input: PullRequestTarget,
+  named: PullRequestTarget,
   project: OrchestrationProjectShell | undefined,
 ) {
+  const page = named.repository === undefined ? undefined : repositoryPage(named.repository);
+  const input =
+    page === undefined || named.url !== undefined
+      ? named
+      : { ...named, repository: page.repository, host: named.host ?? page.host };
   if (input.url !== undefined) {
     const parsed = sourceControlDefinitions.parseChangeRequestUrl(input.url)?.link;
     if (parsed === undefined) {
@@ -154,7 +172,10 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
           },
           project.repositoryIdentity,
         );
-  const host = (own?.host ?? input.host ?? projectHost.host)?.toLowerCase();
+  // ponytail: a folder of several repositories has no host of its own, and nearly all are here.
+  const usual =
+    projectHost.kind === null && /^[^/\s]+\/[^/\s]+$/.test(inputRepository) ? DEFAULT_HOST : null;
+  const host = (own?.host ?? input.host ?? projectHost.host ?? usual)?.toLowerCase();
   if (host === undefined) {
     return yield* new PullRequestHostRequiredError({});
   }

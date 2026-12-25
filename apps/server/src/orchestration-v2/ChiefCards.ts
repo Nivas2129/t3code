@@ -4,8 +4,11 @@ import {
   ChiefCardError,
   type ChiefCardList,
 } from "@t3tools/contracts/chiefCard";
+import type { HandOver } from "@t3tools/contracts/handOver";
 import { MessageId, ProjectId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ALLY_CHIEF_MESSAGE_PREFIX } from "@t3tools/contracts/ally";
+import { cardAnswer, noteRefusal } from "@t3tools/shared/chiefNotebook";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -16,8 +19,9 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { forkParked } from "../serverActivation.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
-import { readHandOvers } from "./HandOvers.ts";
+import { indexHandOvers, readHandOvers } from "./HandOvers.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 export type NewChiefCard = Pick<
@@ -67,8 +71,15 @@ interface Row extends Omit<ChiefCard, "replies" | "projectId" | "messageId"> {
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.sliding<void>(1);
+  const steps = yield* PubSub.sliding<void>(1);
+  /** As last read, so that a card never waits for them. Null until someone looks. */
+  let handOvers: ReadonlyArray<HandOver> | null = null;
   /** Runs whose chief has said what the user should see. A finished run is reported twice. */
   const spoken = new Set<string>();
+  const settings = yield* ServerSettings.ServerSettingsService;
+  /** Whose lead brought a card the user has dealt with, for what they said about it. */
+  const cleared = new Map<string, ProjectId | null>();
+  const place = (threadId: ThreadId, title: string) => `${threadId}:${title}`;
 
   // Made here rather than in a numbered migration, which would collide with upstream's next ones.
   yield* sql`
@@ -92,8 +103,10 @@ const make = Effect.gen(function* () {
   const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(chief_cards)`;
   if (!columns.some(({ name }) => name === "pull_request"))
     yield* sql`ALTER TABLE chief_cards ADD COLUMN pull_request TEXT`;
+  yield* indexHandOvers.pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
   const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
+  const moved = PubSub.publish(steps, undefined).pipe(Effect.asVoid);
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
   const readCards = sql<Row>`
@@ -111,16 +124,27 @@ const make = Effect.gen(function* () {
       })),
     ),
   );
-  const list = Effect.all({
-    cards: readCards,
-    // Only how things go: the cards must not be lost with it.
-    handOvers: readHandOvers.pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-      Effect.catch((cause) =>
-        Effect.logWarning("Could not follow what was passed on", { cause }).pipe(Effect.as([])),
+  const list = readCards.pipe(
+    Effect.map((cards): ChiefCardList => ({ cards, handOvers: handOvers ?? [] })),
+    Effect.mapError(storageError),
+  );
+
+  // Steps taken while it reads count as one.
+  yield* Stream.fromSubscription(yield* PubSub.subscribe(steps)).pipe(
+    Stream.runForEach(() =>
+      readHandOvers.pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.flatMap((read) => {
+          handOvers = read;
+          return changed;
+        }),
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not follow what was passed on", { cause }),
+        ),
       ),
     ),
-  }).pipe(Effect.mapError(storageError));
+    Effect.forkScoped,
+  );
 
   const put: ChiefCards["Service"]["put"] = Effect.fn("ChiefCards.put")(function* (card) {
     const at = yield* now;
@@ -158,17 +182,63 @@ const make = Effect.gen(function* () {
       `;
       return yield* changed;
     }
-    yield* sql`
+    const gone = yield* sql<{ readonly title: string; readonly projectId: string | null }>`
       DELETE FROM chief_cards WHERE thread_id = ${input.threadId} AND task = ${input.task}
         AND updated_at = ${input.updatedAt}
+      RETURNING title, project_id AS "projectId"
     `;
+    for (const { title, projectId } of gone)
+      cleared.set(
+        place(input.threadId, title),
+        projectId === null ? null : ProjectId.make(projectId),
+      );
     yield* changed;
   }, Effect.mapError(storageError));
+
+  const keepRefusals = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    runId: RunId,
+    messages: ReadonlyArray<string>,
+  ) {
+    const answers = messages.flatMap((text) => {
+      const answer = cardAnswer(text);
+      // Only of a card that was there: anything else in that shape is an ordinary message.
+      return answer !== null && cleared.has(place(threadId, answer.title)) ? [answer] : [];
+    });
+    if (answers.length === 0) return;
+    const notes = (yield* settings.getSettings).chiefNotes[threadId] ?? [];
+    const now = yield* Clock.currentTimeMillis;
+    // The chief wrote it down itself.
+    const noted = notes.some((note) => note.runId === runId);
+    let next = notes;
+    for (const { title, words } of answers) {
+      const projectId = cleared.get(place(threadId, title)) ?? undefined;
+      cleared.delete(place(threadId, title));
+      if (!noted) next = noteRefusal(next, { title, words, now, runId, projectId });
+    }
+    if (next !== notes) yield* settings.updateSettings({ chiefNotes: { [threadId]: next } });
+  });
 
   const finish: ChiefCards["Service"]["finish"] = Effect.fn("ChiefCards.finish")(function* ({
     threadId,
     runId,
   }) {
+    const heard = yield* sql<{
+      readonly id: string;
+      readonly by: string;
+      readonly text: string | null;
+    }>`
+      SELECT message_id AS "id", json_extract(payload_json, '$.createdBy') AS "by",
+        json_extract(payload_json, '$.text') AS "text"
+      FROM orchestration_v2_projection_messages
+      WHERE run_id = ${runId} AND thread_id = ${threadId} AND role = 'user'
+      ORDER BY created_at
+    `;
+    yield* keepRefusals(
+      threadId,
+      runId,
+      heard.flatMap(({ by, text }) => (by === "user" && text !== null ? [text] : [])),
+    );
     const [reply] = yield* sql<{ readonly id: string; readonly text: string }>`
       SELECT message_id AS "id", json_extract(payload_json, '$.text') AS "text"
       FROM orchestration_v2_projection_messages
@@ -181,11 +251,6 @@ const make = Effect.gen(function* () {
       yield* sql`UPDATE chief_cards SET message_id = ${reply.id} WHERE run_id = ${runId}`;
       return yield* changed;
     }
-    const heard = yield* sql<{ readonly id: string; readonly by: string }>`
-      SELECT message_id AS "id", json_extract(payload_json, '$.createdBy') AS "by"
-      FROM orchestration_v2_projection_messages
-      WHERE run_id = ${runId} AND thread_id = ${threadId} AND role = 'user'
-    `;
     if (heard.some(({ by }) => by === "user")) {
       // They have written since a question was left in the chat, which is where one answers that.
       yield* sql`
@@ -224,6 +289,7 @@ const make = Effect.gen(function* () {
       Stream.unwrap(
         Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(changes);
+          if (handOvers === null) yield* moved;
           return Stream.concat(
             Stream.fromEffect(list),
             Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => list)),
@@ -234,7 +300,7 @@ const make = Effect.gen(function* () {
     settle,
     clear,
     finish,
-    moved: changed,
+    moved,
   });
 });
 
@@ -252,7 +318,10 @@ const layerFinisher = Layer.effectDiscard(
               Effect.flatMap((thread) => {
                 if (thread?.staffRole === undefined) return Effect.void;
                 return thread.staffRole === "chief" && event.payload.status === "completed"
-                  ? cards.finish({ threadId: event.threadId, runId: event.payload.id })
+                  ? Effect.andThen(
+                      cards.moved,
+                      cards.finish({ threadId: event.threadId, runId: event.payload.id }),
+                    )
                   : cards.moved;
               }),
               Effect.catch((cause) => Effect.logWarning("Could not finish a card", { cause })),

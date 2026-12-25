@@ -13,6 +13,19 @@ import {
 /** Further back, a reply shows without what became of it. */
 const DAYS_BACK = 3;
 
+/** Reads as text: parsing every message of these days takes many times longer. */
+const FROM_A_THREAD = `role = 'user' AND (instr(payload_json, '"senderThreadId"') > 0
+  OR instr(payload_json, '"launchedThreadId"') > 0)`;
+
+/** Without it, each look reads every message of these days from the disk, and all else waits. */
+export const indexHandOvers = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS chief_hand_over_messages
+    ON orchestration_v2_projection_messages (created_at) WHERE ${sql.literal(FROM_A_THREAD)}
+  `;
+});
+
 /** What the chiefs passed on lately and who took it up, read from who wrote to whom. */
 export const readHandOvers = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -28,20 +41,13 @@ export const readHandOvers = Effect.gen(function* () {
   const ids = [...staffIds];
   const messages = yield* sql<StaffMessage>`
     SELECT "threadId", "runId", "fromId", "at" FROM (
-      SELECT messages.thread_id AS "threadId", messages.run_id AS "runId",
-        messages.created_at AS "at",
+      SELECT thread_id AS "threadId", run_id AS "runId", created_at AS "at",
         COALESCE(
-          json_extract(messages.payload_json, '$.senderThreadId'),
-          json_extract(messages.payload_json, '$.notification.source.launchedThreadId')
+          json_extract(payload_json, '$.senderThreadId'),
+          json_extract(payload_json, '$.notification.source.launchedThreadId')
         ) AS "fromId"
-      FROM orchestration_v2_projection_threads AS threads
-      CROSS JOIN orchestration_v2_projection_messages AS messages
-        ON messages.thread_id = threads.thread_id
-      WHERE threads.updated_at >= ${since} AND messages.created_at >= ${since}
-        AND messages.role = 'user'
-        -- Reads as text first: parsing every message of these days takes many times longer.
-        AND (instr(messages.payload_json, '"senderThreadId"') > 0
-          OR instr(messages.payload_json, '"launchedThreadId"') > 0)
+      FROM orchestration_v2_projection_messages
+      WHERE created_at >= ${since} AND ${sql.literal(FROM_A_THREAD)}
     )
     WHERE "fromId" IS NOT NULL AND (${sql.in("threadId", ids)} OR ${sql.in("fromId", ids)})
     ORDER BY "at"

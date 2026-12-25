@@ -2,7 +2,7 @@ import { ProjectId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ChiefNote } from "@t3tools/contracts/settings";
 import { expect, it } from "vite-plus/test";
 
-import { notebookText, projectNotes, writeNote } from "./chiefNotebook.ts";
+import { cardAnswer, notebookText, noteRefusal, projectNotes, writeNote } from "./chiefNotebook.ts";
 
 const shop = ProjectId.make("shop");
 const runId = RunId.make("run");
@@ -49,4 +49,45 @@ it("stays small enough for a provider to read whole", () => {
   }
   expect(notes.length).toBeGreaterThan(3);
   expect(new TextEncoder().encode(notebookText(notes)).length).toBeLessThan(4_000);
+});
+
+it("keeps a no from a card, so nobody asks again", () => {
+  const say = (notes: ReadonlyArray<ChiefNote>, words: string, title = "Rotate the test key") =>
+    noteRefusal(notes, { title, words, now: 1_000_000_000_000, runId, projectId: shop });
+  const once = say([], "No, leave it");
+  expect(once.map(({ text, projectId }) => [text, projectId])).toEqual([
+    [`The user said no to "Rotate the test key": "No, leave it". Don't ask again.`, shop],
+  ]);
+  expect(say(once, "Never").map(({ text }) => text)).toEqual([
+    `The user said no to "Rotate the test key": "Never". Don't ask again.`,
+  ]);
+  for (const words of ["Leave as is", "don’t", "Skip it", "I don't want this", "Keep the old one"])
+    expect(say([], words)).toHaveLength(1);
+  for (const words of [
+    "Yes",
+    "Merge it",
+    "Later",
+    "Not now",
+    "No problem, go ahead",
+    "Leave it for now",
+    "Don't forget the tests",
+    "Nothing else, merge",
+    "No, the password: hunter2hunter2",
+  ])
+    expect(say([], words)).toEqual([]);
+
+  const own: ChiefNote = { id: "own", text: "Keep answers short" };
+  let notes: ReadonlyArray<ChiefNote> = [own];
+  for (let index = 0; index < 20; index++) notes = say(notes, "No", `Idea ${index}`);
+  expect(notes).toHaveLength(7);
+  expect(notes[0]).toBe(own);
+  expect(notes.at(-1)?.text).toContain("Idea 19");
+});
+
+it("reads which card an answer is about", () => {
+  expect(cardAnswer('About "Merge the "Pay" fix", merged now: No\nnot yet')).toEqual({
+    title: 'Merge the "Pay" fix',
+    words: "No\nnot yet",
+  });
+  expect(cardAnswer("No")).toBeNull();
 });
