@@ -317,9 +317,13 @@ const make = Effect.gen(function* () {
       LIMIT 1
     `;
     // Only what came in while the user may be elsewhere: they read the answer to their own words.
+    const listed = yield* sql<{ readonly page: string }>`SELECT page FROM chief_merge_notes`;
+    const said = heard.map(({ text }) => text?.toLowerCase() ?? "").join("\n");
     // Work that goes on, or that only has to be merged, is no result yet.
     const news =
-      step === undefined && heard.every(({ by }) => by === "agent")
+      step === undefined &&
+      !listed.some(({ page }) => said.includes(page)) &&
+      heard.every(({ by }) => by === "agent")
         ? cardFromReply(reply.text)
         : null;
     const words = question ?? news;

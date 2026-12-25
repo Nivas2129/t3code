@@ -49,6 +49,10 @@ const place = ({ hold, note, link }: MergeRow) => {
   return held + risk * 2 + (link.snapshot.checksState === "failing" ? 1 : 0);
 };
 
+/** Little to go by, but a small change is easier to look over and to take back. */
+const size = ({ link: { snapshot } }: MergeRow) =>
+  (snapshot.additions ?? 0) + (snapshot.deletions ?? 0);
+
 /**
  * Every open pull request the threads work on, once: first what can be merged, the safest on top,
  * then what has to wait and why. One that builds on another waits until that one is in.
@@ -112,7 +116,9 @@ export function resolveMergeList(
   });
   return rows.sort(
     (left, right) =>
-      place(left) - place(right) || left.link.linkedAt.localeCompare(right.link.linkedAt),
+      place(left) - place(right) ||
+      size(left) - size(right) ||
+      left.link.linkedAt.localeCompare(right.link.linkedAt),
   );
 }
 

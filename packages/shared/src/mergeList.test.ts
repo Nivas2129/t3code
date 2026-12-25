@@ -108,6 +108,15 @@ it("puts the safest first and says why the others wait", () => {
   ]);
 });
 
+it("puts the smaller change first when nobody said how risky they are", () => {
+  expect(
+    list([thread("a", link(1, { additions: 900, deletions: 40 }), link(2, { additions: 12 }))]),
+  ).toEqual([
+    [2, "ready"],
+    [1, "ready"],
+  ]);
+});
+
 it("lists one that several threads know once, with the newest state", () => {
   const rows = resolveMergeList(
     [

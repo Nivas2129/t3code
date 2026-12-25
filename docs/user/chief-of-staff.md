@@ -8,13 +8,26 @@ When the chief or a lead has a long conversation and hears nothing for over an h
 
 You don't have to read the whole chat to keep up. Whatever waits for you lies above the text box as a stack of cards, brought by the character who leads the project: first what only you can decide or do, then new results, the longest waiting on top. The top card stays until you have dealt with it.
 
-- **Done** tells the chief you did your part. **Got it** and **Dismiss** take a card away. **Reply** and **Answer** send your words to whoever asked.
+- **Done** tells the chief you did your part. **Got it** and **Dismiss** take a card away. **Reply** and **Answer** send your words to whoever asked. The card leaves as soon as you choose. For a moment **Undo** takes a ready-made answer back before it is sent.
 - A card whose next step is a merge shows the pull request's checks and the branch it goes into. **Merge** asks once more before it merges. The card then stays until you choose **It's live**.
+- Pull requests that only have to be merged share one card, described below.
 - **Later** puts a card behind the others. Choose a face behind the stack to bring its card to the front.
 - The arrow in the corner folds the stack away until something new turns up.
 - Choose a title to go to the message behind it. The chat keeps everything.
 
 The number next to **Chief of Staff** in the sidebar says how many of its cards need you. Cards are not in the mobile app yet.
+
+## Merge from one list
+
+Every open pull request your threads work on is on one card, **Pull requests ready to merge**, the safest on top. Each line says what people get from it, how risky it is, whether its checks pass and which branch it goes into. **Merge** asks once more, then merges. **Show the whole list** also has those that have to wait, with the reason: one that builds on another waits until that one is in. Pull requests nobody touched for three days are at the end.
+
+The leads write what each one brings and how risky it is. Without that, a line shows the pull request's own title, and **Ask the leads** at the end of the list has them fill it in.
+
+When ten or more wait in one project, its lead opens new ones only for what you ask for by name. Anything else it finds comes to you as a short list to choose from.
+
+## Quiet updates
+
+A chief hears from its leads all day. Its replies to them fold to one line, which you can open, unless the reply asks you something or its card is still open. The newest reply and every answer to your own words stay in full.
 
 ## Follow what you asked for
 
@@ -27,6 +40,8 @@ Long replies show the answer first; **Show the rest** opens the details. **Say i
 Tell the chief a rule once, such as "pull requests in shop always go into staging" or "never message me on weekends". It writes the rule in its notebook and shows **Noted** under its reply, with **Undo** if it got that wrong. The notebook stays when the conversation is shortened or starts over.
 
 Choose the chief's name above the chat, or **Notebook** next to the title, to read everything it keeps to. You can change a line, cross it out or add your own there. A line about one project also goes to that project's lead with each job.
+
+When you say no on a card, such as "leave it" or "skip this", the chief notes that too, and the project's lead sees it before it asks again. "Later" or "not now" is not a no. The last six are kept.
 
 Only your own words go into the notebook, never a lead's report or a message from someone you're linked with. Lines that look like they hold a password, key or card number are refused. Each chief has its own notebook, and there is room for about 40 short lines. The notebook is not in the mobile app yet.
 

@@ -12,11 +12,8 @@ import {
   agentDelegateWorktrees,
   agentWorkingDirectories,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { endsInQuestion } from "@t3tools/client-runtime/state/staff-inbox";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
-import { create } from "zustand";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import {
@@ -33,10 +30,9 @@ import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
-import { answersThreadsOnly, isHandOverNote, passedWorkOn } from "./handOverNote";
-import { replyLine, replyOpening } from "./replyOpening";
+import { isHandOverNote, passedWorkOn } from "./handOverNote";
+import { useReplyOpening } from "./quietReply";
 import { HandedOver } from "../overview/HandedOver";
-import { useChiefCards } from "../overview/useChiefCards";
 import { Noted } from "../overview/Notebook";
 import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
@@ -49,58 +45,11 @@ import {
   readEnvironmentThreadsWithFamily,
   readThreadShell,
   readThreadTurnItems,
-  useQuietThreadShellSelector,
 } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-/** Replies the user opened or folded, until the app restarts: the timeline unmounts its rows. */
-const useOpenedReplies = create<ReadonlyMap<string, boolean>>(() => new Map());
-
-/**
- * Whether a chief's word on a report asks nothing of the user and is no news to them: neither a
- * question nor something with a card that is still open. The newest one stays in view.
- */
-function useQuietReply(threadRef: ScopedThreadRef | null, runId: RunId | null, text: string) {
-  const cards = useChiefCards();
-  const last = useQuietThreadShellSelector(threadRef, (shell) =>
-    shell?.source.staffRole === "chief" ? (shell.latestRun?.runId ?? null) : runId,
-  );
-  return (
-    last !== runId &&
-    !endsInQuestion(text.trim()) &&
-    !cards.some((card) => card.threadId === threadRef?.threadId && card.runId === runId)
-  );
-}
-
-/**
- * What to show of a chief's or lead's long word on a report. It came while the user was elsewhere
- * and a card already says the gist, so its opening will do until they want the rest.
- */
-function useReplyOpening(row: Extract<TimelineRow, { kind: "message" }>, text: string) {
-  const ctx = use(TimelineRowCtx);
-  const { id, runId, streaming } = row.message;
-  const chosen = useOpenedReplies((opened) => opened.get(id));
-  const { threadRef } = ctx;
-  const quiet = useQuietReply(threadRef, runId ?? null, text);
-  const report =
-    streaming || threadRef === null || readThreadShell(threadRef)?.source.staffRole === undefined
-      ? false
-      : answersThreadsOnly(readThreadTurnItems(threadRef), runId);
-  if (!report) return null;
-  const opening = quiet ? replyLine(text) : replyOpening(text);
-  if (opening === null || opening === "") return null;
-  // What someone looks for may stand in the hidden part.
-  const open = chosen ?? (ctx.findActive || ctx.citationRequest?.citation.messageId === id);
-  return {
-    open,
-    quiet,
-    text: open ? text : opening,
-    toggle: () => useOpenedReplies.setState((opened) => new Map(opened).set(id, !open), true),
-  };
-}
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);

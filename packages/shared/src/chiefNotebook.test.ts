@@ -56,10 +56,10 @@ it("keeps a no from a card, so nobody asks again", () => {
     noteRefusal(notes, { title, words, now: 1_000_000_000_000, runId, projectId: shop });
   const once = say([], "No, leave it");
   expect(once.map(({ text, projectId }) => [text, projectId])).toEqual([
-    [`The user said no to "Rotate the test key": "No, leave it". Don't ask again.`, shop],
+    [`Said no to "Rotate the test key": "No, leave it". Don't ask again.`, shop],
   ]);
   expect(say(once, "Never").map(({ text }) => text)).toEqual([
-    `The user said no to "Rotate the test key": "Never". Don't ask again.`,
+    `Said no to "Rotate the test key": "Never". Don't ask again.`,
   ]);
   for (const words of ["Leave as is", "don’t", "Skip it", "I don't want this", "Keep the old one"])
     expect(say([], words)).toHaveLength(1);

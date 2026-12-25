@@ -132,6 +132,15 @@ it.effect("makes no card for a report the chief only passed on", () =>
         ${JSON.stringify({ toolName: "mcp__t3-code__t3_lead_assign" })})
     `;
     yield* cards.finish({ threadId, runId: RunId.make("step") });
+
+    // What is on the merge list needs no card besides.
+    const url = "https://github.com/Acme/web/pull/7";
+    yield* cards.noteMerges([
+      { url, gain: "Opens faster", risk: "low", after: [], waitsFor: null },
+    ]);
+    yield* say("listed", "listed-1", "user", { text: `Done: ${url}`, createdBy: "agent" });
+    yield* say("listed", "listed-2", "assistant", { text: "The pages open faster now, see PR 7." });
+    yield* cards.finish({ threadId, runId: RunId.make("listed") });
     assert.isEmpty((yield* cards.list).cards);
   }).pipe(Effect.provide(layerTest)),
 );

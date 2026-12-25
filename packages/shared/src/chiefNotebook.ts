@@ -72,7 +72,7 @@ export function writeNote(
 }
 
 const REFUSALS_KEPT = 6;
-const REFUSAL_OPENING = 'The user said no to "';
+const REFUSAL_OPENING = 'Said no to "';
 const REFUSAL =
   /^(?:please |pls )?(?:no|nope|nah|never|reject|decline|skip|ignore|leave|keep|drop it|nothing|do(?: not|n['’]?t)|i do(?: not|n['’]?t) (?:want|need|care)|not (?:needed|necessary|worth|doing|interested))\b/i;
 /** Opens like a no and isn't one, or only puts it off. */

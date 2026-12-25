@@ -3,22 +3,25 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { isStaffThread } from "@t3tools/client-runtime/state/staff-inbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { MergeNote } from "@t3tools/contracts/chiefCard";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type MergeHold, type MergeRow, resolveMergeList } from "@t3tools/shared/mergeList";
 import { T, useGT, Var } from "gt-react";
 import { CheckIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
 import { useCrew } from "~/hooks/useChiefs";
+import { useSendThreadMessage } from "~/hooks/useSendThreadMessage";
 import { useOpenPrLink, usePullRequestPreviewTarget } from "~/lib/openPullRequestLink";
 import { useProject } from "~/state/entities";
 import { useSharedPullRequestSummary } from "~/state/pullRequests";
@@ -31,6 +34,8 @@ import { TaskCard, taskCardTitle } from "./TaskCard";
 
 /** As many as leave room for the chat below. */
 const ON_CARD = 3;
+/** More than a chief passes on in one go. */
+const AT_ONCE = 30;
 
 export interface ListedPullRequest extends MergeRow {
   readonly environmentId: EnvironmentId;
@@ -112,6 +117,8 @@ function Hold(props: { readonly hold: MergeHold }) {
 
 function Row(props: {
   readonly row: ListedPullRequest;
+  /** The one to merge now. */
+  readonly next: boolean;
   readonly onMerged: (row: ListedPullRequest) => void;
 }) {
   const { row } = props;
@@ -163,7 +170,7 @@ function Row(props: {
             url={link.url}
             reference={target.input}
             summary={summary}
-            quiet={hold !== null}
+            quiet={!props.next}
             onMerged={() => props.onMerged(row)}
           />
         </span>
@@ -178,8 +185,13 @@ function Rows(props: {
 }) {
   return (
     <ul className="divide-y divide-border/60">
-      {props.rows.map((row) => (
-        <Row key={row.page} row={row} onMerged={props.onMerged} />
+      {props.rows.map((row, index) => (
+        <Row
+          key={row.page}
+          row={row}
+          next={index === 0 && row.hold === null}
+          onMerged={props.onMerged}
+        />
       ))}
     </ul>
   );
@@ -244,7 +256,44 @@ function Group(props: { readonly title: ReactNode; readonly children: ReactNode 
   );
 }
 
+/** Has the leads say what they opened before there was a list to say it on. */
+function FillIn(props: {
+  readonly chief: ScopedThreadRef;
+  readonly rows: ReadonlyArray<ListedPullRequest>;
+}) {
+  const send = useSendThreadMessage();
+  const [asked, setAsked] = useState<"no" | "asking" | "yes">("no");
+  const ask = async () => {
+    setAsked("asking");
+    const urls = props.rows.slice(0, AT_ONCE).map(({ link }) => link.url);
+    const sent = await send(
+      props.chief,
+      `Have the leads add these to my merge list: what each brings, how risky it is, and what it still waits for. Each lead reads its own with pull_request_read, needs no worker for that, and changes nothing.\n\n${urls.join("\n")}`,
+    );
+    setAsked(sent ? "yes" : "no");
+  };
+  return (
+    <DialogFooter className="items-center">
+      <p className="me-auto text-sm text-pretty text-muted-foreground" role="status">
+        {asked === "yes" ? (
+          <T>The leads are on it. Lines fill in as they answer.</T>
+        ) : (
+          <T>
+            Still without a word on what it brings: <Var>{props.rows.length}</Var>
+          </T>
+        )}
+      </p>
+      {asked === "yes" ? null : (
+        <Button variant="outline" disabled={asked === "asking"} onClick={() => void ask()}>
+          <T>Ask the leads</T>
+        </Button>
+      )}
+    </DialogFooter>
+  );
+}
+
 export function MergeListDialog(props: {
+  readonly chief: ScopedThreadRef;
   readonly rows: ReadonlyArray<ListedPullRequest>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -253,6 +302,7 @@ export function MergeListDialog(props: {
   const { rows, onMerged } = props;
   const ready = rows.filter(isReady);
   const old = rows.filter(isOld);
+  const untold = rows.filter((row) => row.note === undefined && !isOld(row));
   const waiting = rows.filter((row) => !isReady(row) && !isOld(row));
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -278,6 +328,7 @@ export function MergeListDialog(props: {
             </Group>
           )}
         </DialogPanel>
+        {untold.length === 0 ? null : <FillIn chief={props.chief} rows={untold} />}
       </DialogPopup>
     </Dialog>
   );

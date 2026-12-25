@@ -207,7 +207,8 @@ function Answered(props: { readonly answer: Answer; readonly onDone: () => void 
       // It is in full view already, so only the way out is left to play.
       style={undo === undefined || open ? undefined : { animationDelay: "-0.2s" }}
       onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget) props.onDone();
+        // Coming in is an animation as well.
+        if (!open && event.target === event.currentTarget) props.onDone();
       }}
     >
       <div className="flex min-h-0 min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-background/95 px-3 text-sm leading-8">
@@ -607,6 +608,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
       <CardStack cards={cards} />
       {role === "chief" ? (
         <MergeListDialog
+          chief={threadRef}
           rows={merges}
           open={listOpen}
           onOpenChange={setListOpen}
