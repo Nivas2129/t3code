@@ -102,6 +102,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.learnRun]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnRecall]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnNote]: AuthOrchestrationOperateScope,
+  [WS_METHODS.learnResearch]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeWidgetsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeWidgetsApplyEdits]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,

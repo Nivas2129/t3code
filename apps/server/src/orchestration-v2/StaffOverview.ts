@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
@@ -119,7 +120,7 @@ export function staffOverview(input: {
     .filter(
       (thread) =>
         thread.id !== input.callerId &&
-        thread.staffRole !== "teacher" &&
+        !isLearnRole(thread.staffRole) &&
         thread.lineage.relationshipToParent !== "subagent" &&
         (own === undefined || chiefOfThread(all, thread) === own),
     )

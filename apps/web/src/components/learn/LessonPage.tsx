@@ -1,8 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { LearnBoard, LearnStep } from "@t3tools/contracts/learn";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { MessageCircleQuestionIcon } from "lucide-react";
@@ -12,6 +10,7 @@ import { useRef, useState } from "react";
 import { CrewSprite } from "~/components/overview/CrewSprite";
 import { Button } from "~/components/ui/button";
 import { SidebarInset } from "~/components/ui/sidebar";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   WorkspaceBreadcrumb,
@@ -30,32 +29,13 @@ import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { Constellation, NIGHT } from "./Constellation";
+import { SourcesView } from "./SourcesView";
 import { StepView } from "./StepView";
 import { TeacherChat } from "./TeacherChat";
-import { TEACHER, useLearnBoard, useLearnState } from "./useLearn";
+import { TEACHER, teacherState, type TeacherState, useLearnBoard, useLearnState } from "./useLearn";
 
 const Drafts = Schema.Record(Schema.String, Schema.String);
 const NO_DRAFTS: typeof Drafts.Type = {};
-
-type TeacherState = "working" | "stuck" | "idle";
-
-function teacherState(thread: EnvironmentThreadShell): TeacherState {
-  switch (resolveThreadListRowStatus(thread)) {
-    case "working":
-    case "preparing":
-    case "waiting":
-      return "working";
-    case "approval":
-    case "input":
-    case "action":
-    case "request":
-    case "failed":
-    case "limited":
-      return "stuck";
-    default:
-      return "idle";
-  }
-}
 
 export function LessonPage({ threadId }: { readonly threadId: ThreadId }) {
   const environmentId = usePrimaryEnvironmentId();
@@ -72,6 +52,7 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
   const subject = useLearnState()?.subjects.find((candidate) => candidate.threadId === threadId);
   const board = useLearnBoard(environmentId, threadId);
   const [chatOpen, setChatOpen] = useState(false);
+  const [view, setView] = useState<"lesson" | "sources">("lesson");
   /** The step the learner stays at. Without one the newest is shown. */
   const [held, setHeld] = useState<string | null>(null);
   const steps = board?.steps ?? [];
@@ -84,6 +65,7 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
   const scroller = useRef<HTMLDivElement>(null);
   const turnTo = (id: string | null) => {
     setHeld(id);
+    setView("lesson");
     scroller.current?.scrollTo({ top: 0 });
   };
   const teacher = thread === null ? "idle" : teacherState(thread);
@@ -112,10 +94,33 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
                 </h1>
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
-            <div className="ms-auto @4xl:hidden [-webkit-app-region:no-drag]">
+            <div className="ms-auto flex items-center gap-2 [-webkit-app-region:no-drag]">
+              <ToggleGroup
+                aria-label={gt`What to show`}
+                value={[view]}
+                onValueChange={([next]) => {
+                  if (next !== "lesson" && next !== "sources") return;
+                  setView(next);
+                  setChatOpen(false);
+                  scroller.current?.scrollTo({ top: 0 });
+                }}
+              >
+                <Toggle value="lesson">
+                  <T context="the steps a learner goes through">Lesson</T>
+                </Toggle>
+                <Toggle value="sources">
+                  <T context="papers and posts on a subject">Sources</T>
+                  {board === null || board.reading.sources.length === 0 ? null : (
+                    <span className="text-muted-foreground tabular-nums">
+                      {board.reading.sources.length}
+                    </span>
+                  )}
+                </Toggle>
+              </ToggleGroup>
               <Button
                 size="xs"
                 variant="ghost-muted"
+                className="@4xl:hidden"
                 aria-pressed={chatOpen}
                 onClick={() => setChatOpen(!chatOpen)}
               >
@@ -130,6 +135,13 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
                 named
                 ideas={subject.ideas}
                 here={step?.ideaId ?? null}
+                onPick={(id) => {
+                  const about = steps.filter(({ ideaId }) => ideaId === id);
+                  const first = about.find(({ ask }) => ask.kind === "read") ?? about[0];
+                  return first === undefined
+                    ? undefined
+                    : () => turnTo(first.id === newest?.id ? null : first.id);
+                }}
                 className="h-20"
               />
             </div>
@@ -144,8 +156,18 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
             )}
           >
             <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-8 pb-16">
-              {steps.length > 1 ? <Steps steps={steps} shown={step?.id} onPick={turnTo} /> : null}
-              {step === undefined ? null : (
+              {view === "sources" && board !== null ? (
+                <SourcesView
+                  environmentId={environmentId}
+                  threadId={threadId}
+                  reading={board.reading}
+                  ideas={subject?.ideas ?? []}
+                />
+              ) : null}
+              {view === "lesson" && steps.length > 1 ? (
+                <Steps steps={steps} shown={step?.id} onPick={turnTo} />
+              ) : null}
+              {view !== "lesson" || step === undefined ? null : (
                 <StepView
                   key={step.id}
                   threadRef={threadRef}
@@ -154,10 +176,12 @@ function Lesson(props: { readonly threadId: ThreadId; readonly environmentId: En
                   code={codeOf(step) ?? ""}
                   onCode={(code) => setDrafts((all) => ({ ...all, [step.id]: code }))}
                   teacherWorks={teacher === "working"}
-                  onAnswer={() => setHeld(step.id)}
+                  // After theory there is no verdict to stay for.
+                  onAnswer={() => (step.ask.kind === "read" ? turnTo(null) : setHeld(step.id))}
                 />
               )}
-              {board === null ||
+              {view !== "lesson" ||
+              board === null ||
               thread === null ||
               (step !== undefined && step.result === null) ? null : (
                 <After
@@ -222,11 +246,13 @@ function Steps(props: {
                     "h-1 w-3.5 rounded-full transition-[height] duration-150 group-hover/step:h-2 group-aria-[current=step]/step:h-2",
                     step.result === null
                       ? "bg-foreground"
-                      : step.result.verdict === "right"
-                        ? "bg-success/70"
-                        : step.result.verdict === "waiting"
-                          ? "bg-muted-foreground/60"
-                          : "bg-warning/80",
+                      : step.ask.kind === "read"
+                        ? "bg-muted-foreground/60"
+                        : step.result.verdict === "right"
+                          ? "bg-success/70"
+                          : step.result.verdict === "waiting"
+                            ? "bg-muted-foreground/60"
+                            : "bg-warning/80",
                   )}
                 />
               </TooltipTrigger>

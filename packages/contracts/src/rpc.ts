@@ -541,6 +541,7 @@ import {
   LearnError,
   LearnNoteInput,
   LearnRecallInput,
+  LearnResearchInput,
   LearnRun,
   LearnRunInput,
   LearnStartInput,
@@ -785,6 +786,7 @@ export const WS_METHODS = {
   learnRun: "learn.run",
   learnRecall: "learn.recall",
   learnNote: "learn.note",
+  learnResearch: "learn.research",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2916,6 +2918,12 @@ const WsLearnNoteRpc = Rpc.make(WS_METHODS.learnNote, {
   error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
 });
 
+const WsLearnResearchRpc = Rpc.make(WS_METHODS.learnResearch, {
+  payload: LearnResearchInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([LearnError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -3112,6 +3120,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsLearnRunRpc,
   WsLearnRecallRpc,
   WsLearnNoteRpc,
+  WsLearnResearchRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

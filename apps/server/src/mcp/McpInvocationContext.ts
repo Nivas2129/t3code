@@ -1,8 +1,10 @@
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2LinkedSender,
-  OrchestrationV2ThreadReference,
+import {
+  isLearnRole,
+  type OrchestrationV2LinkedSender,
+  type OrchestrationV2StaffRole,
+  type OrchestrationV2ThreadReference,
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
@@ -184,7 +186,7 @@ export interface McpInvocationScope {
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
   /** What the calling thread is on the user's staff; `/mcp` reads it per request. */
-  readonly staff?: "chief" | "lead" | "teacher" | "none";
+  readonly staff?: OrchestrationV2StaffRole | "none";
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -257,7 +259,7 @@ export const hiddenFromAllButStaff = (): boolean => {
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return (
     scope === undefined ||
-    (scope.thread !== undefined && scope.staff !== "none" && scope.staff !== "teacher")
+    (scope.thread !== undefined && scope.staff !== "none" && !isLearnRole(scope.staff))
   );
 };
 
@@ -268,6 +270,16 @@ export const hiddenFromAllButTeachers = (): boolean => {
   return (
     scope === undefined ||
     (scope.thread !== undefined && (scope.staff === undefined || scope.staff === "teacher"))
+  );
+};
+
+/** `McpSchema.EnabledWhen` for whoever finds the sources for the Learn page. */
+export const hiddenFromAllButReaders = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return (
+    scope === undefined ||
+    (scope.thread !== undefined && (scope.staff === undefined || scope.staff === "reader"))
   );
 };
 

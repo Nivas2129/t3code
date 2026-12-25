@@ -71,6 +71,7 @@ const makeApp = Effect.fn(function* () {
                 created: false,
               }),
             openTeacher: () => Effect.succeed(ThreadId.make("teacher")),
+            openReader: () => Effect.succeed(ThreadId.make("reader")),
           }),
           Layer.succeed(ThreadManagementService.ThreadManagementService, {
             getThreadShell: () => Effect.succeed({ modelSelection: { instanceId: "claudeAgent" } }),

@@ -17,6 +17,12 @@ import { textDirection } from "~/textDirection";
 import { CodeDesk } from "./CodeDesk";
 import { useLearnActions } from "./useLearn";
 
+const WISH = {
+  harder: "This is too easy for me. Skip ahead to something harder.",
+  theory: "Teach me the theory behind this first, then ask me again.",
+  deeper: "Go deeper on this: how it works underneath, and what the sources found.",
+};
+
 const VERDICT = {
   right: { label: msg("That's right"), className: "text-success-foreground" },
   partly: { label: msg("Partly right"), className: "text-warning-foreground" },
@@ -44,7 +50,12 @@ export function StepView(props: {
   const { ask, result } = step;
   const { answer } = useLearnActions();
   const send = useSendThreadMessage();
-  const [tooEasy, setTooEasy] = useState(false);
+  /** What the teacher was asked to put here instead. */
+  const [wished, setWished] = useState<"harder" | "theory" | "deeper" | null>(null);
+  const wish = async (kind: NonNullable<typeof wished>) => {
+    setWished(kind);
+    await send(threadRef, learnQuestion(WISH[kind], { title: step.title, code: undefined }));
+  };
   const [hintsUsed, setHintsUsed] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [words, setWords] = useState("");
@@ -70,7 +81,7 @@ export function StepView(props: {
           {hintsUsed === 0 ? <T>Hint</T> : <T>Another hint</T>}
         </Button>
       ) : null}
-      {step.hints.length === 0 || hintsUsed > 0 ? (
+      {ask.kind !== "read" && (step.hints.length === 0 || hintsUsed > 0) ? (
         <Button
           variant="ghost-muted"
           disabled={busy}
@@ -79,24 +90,32 @@ export function StepView(props: {
           {ask.kind === "explain" ? <T>I can't say</T> : <T>Show me</T>}
         </Button>
       ) : null}
+      {ask.kind === "read" ? null : (
+        <Button
+          variant="ghost-muted"
+          disabled={busy || props.teacherWorks}
+          onClick={() => void wish("theory")}
+        >
+          <T>Explain it first</T>
+        </Button>
+      )}
       <Button
         variant="ghost-muted"
         disabled={busy || props.teacherWorks}
-        onClick={async () => {
-          setTooEasy(true);
-          const words = "This is too easy for me. Skip ahead to something harder.";
-          await send(threadRef, learnQuestion(words, { title: step.title, code: undefined }));
-        }}
+        onClick={() => void wish("harder")}
       >
-        {tooEasy && props.teacherWorks ? (
-          <>
-            <Spinner />
-            <T>Finding something harder</T>
-          </>
-        ) : (
-          <T>Too easy</T>
-        )}
+        <T>Too easy</T>
       </Button>
+      {wished !== null && props.teacherWorks ? (
+        <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner />
+          {wished === "harder" ? (
+            <T>Finding something harder</T>
+          ) : (
+            <T>Your teacher is writing it</T>
+          )}
+        </span>
+      ) : null}
     </>
   );
 
@@ -252,7 +271,7 @@ export function StepView(props: {
           </CodeDesk>
         ) : null}
       </div>
-      {result === null || ask.kind === "next" ? null : (
+      {result === null || ask.kind === "read" ? null : (
         <div
           role="status"
           ref={
@@ -289,10 +308,21 @@ export function StepView(props: {
           ) : null}
         </div>
       )}
-      {ask.kind === "next" && result === null ? (
-        <Button size="lg" disabled={busy} onClick={() => void hand({ answer: "" })}>
-          <T>Go on</T>
-        </Button>
+      {ask.kind === "read" && result === null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" disabled={busy} onClick={() => void hand({ answer: "" })}>
+            <T>Go on</T>
+          </Button>
+          <Button
+            size="lg"
+            variant="ghost-muted"
+            disabled={busy || props.teacherWorks}
+            onClick={() => void wish("deeper")}
+          >
+            <T>Go deeper</T>
+          </Button>
+          {helps}
+        </div>
       ) : null}
     </article>
   );

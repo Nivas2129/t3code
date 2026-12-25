@@ -615,8 +615,12 @@ export const sameThreadGroup = (
  * A thread that runs other threads instead of doing the work itself: the one chief the user talks
  * to, or the lead of one project.
  */
-export const OrchestrationV2StaffRole = Schema.Literals(["chief", "lead", "teacher"]);
+export const OrchestrationV2StaffRole = Schema.Literals(["chief", "lead", "teacher", "reader"]);
 export type OrchestrationV2StaffRole = typeof OrchestrationV2StaffRole.Type;
+
+/** On the Learn page, which shows what they do; nowhere else is it work. */
+export const isLearnRole = (role: OrchestrationV2StaffRole | null | undefined) =>
+  role === "teacher" || role === "reader";
 
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,

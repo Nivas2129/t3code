@@ -147,6 +147,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.learnRun]: "learn",
   [WS_METHODS.learnRecall]: "learn",
   [WS_METHODS.learnNote]: "learn",
+  [WS_METHODS.learnResearch]: "learn",
   [WS_METHODS.homeWidgetsSubscribe]: "homeWidgets",
   [WS_METHODS.homeWidgetsDelete]: "homeWidgets",
   [WS_METHODS.homeWidgetsApplyEdits]: "homeWidgets",

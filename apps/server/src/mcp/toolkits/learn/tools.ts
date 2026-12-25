@@ -4,6 +4,7 @@ import {
   LearnGrade,
   LearnIdeaId,
   LearnLanguage,
+  LearnSource,
 } from "@t3tools/contracts/learn";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { HTML_RENDER_LAYOUT_GUIDE, HTML_RENDER_THEME_GUIDE } from "@t3tools/shared/htmlRender";
@@ -22,7 +23,7 @@ const text = (max: number) => Schema.String.check(Schema.isPattern(/\S/), Schema
 
 const StateTool = Tool.make("t3_learn_state", {
   description:
-    "Teacher only. The goal, the map with how each idea stands, the last steps with their results, what is known about the learner and what is on the board. Read it first whenever you don't remember the lesson.",
+    "Teacher only. The goal, the map with how each idea stands, the last steps with their results, what is known about the learner, the sources read for this subject with what they say, and what is on the board. Read it first whenever you don't remember the lesson.",
   // No `parameters`: an empty struct is not a valid tool schema.
   success: Schema.Struct({ state: Schema.String }),
   failure: OrchestratorMcpFailure,
@@ -72,6 +73,9 @@ const PlanTool = Tool.make("t3_learn_plan", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButTeachers);
 
 const Ask = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("read") }).annotate({
+    description: "Theory, with nothing to answer. Opens every idea.",
+  }),
   Schema.Struct({
     kind: Schema.Literal("choose"),
     options: Schema.Array(
@@ -109,9 +113,6 @@ const Ask = Schema.Union([
         "c and cpp: full speed, for timing. Otherwise memory mistakes are caught and reported.",
     }),
   }),
-  Schema.Struct({ kind: Schema.Literal("next") }).annotate({
-    description: "Nothing to do but read. Only to round off a subject.",
-  }),
 ]);
 
 const Page = Schema.Struct({
@@ -123,7 +124,7 @@ const Page = Schema.Struct({
 
 const ShowTool = Tool.make("t3_learn_show", {
   description:
-    "Teacher only. Puts the next step on the learner's board, or up to three that follow from each other. They do one at a time; you hear from them after the last, or at once when one goes wrong, needs your eyes or they give up. Replaces every step they have not done yet. Each step teaches one thing and asks for one thing. Code steps are tried out first, and refused when your solution fails.",
+    "Teacher only. Puts the next step on the learner's board, or up to three that follow from each other. They do one at a time; you hear from them after the last, or at once when one goes wrong, needs your eyes or they give up. Replaces every step they have not done yet, unless `behind` is set. Each step is about one thing. Code steps are tried out first, and refused when your solution fails.",
   parameters: Schema.Struct({
     steps: Schema.Array(
       Schema.Struct({
@@ -131,9 +132,9 @@ const ShowTool = Tool.make("t3_learn_show", {
           description: "Id of the idea on the map it is about. Leave out for a first question.",
         }),
         title: text(70).annotate({ description: "What it is about, without the answer." }),
-        body: text(2_400).annotate({
+        body: text(12_000).annotate({
           description:
-            "Markdown, under 120 words besides code, ending in the question or task itself. Tables, fenced code, ```mermaid``` and $math$ work.",
+            "Markdown. To `read`: 400 to 900 words under a few `##` headings that say something, with links to the sources it rests on. For the rest: under 120 words besides code, ending in the question or task itself. Tables, fenced code, ```mermaid``` and $math$ work.",
         }),
         page: Schema.optional(Page).annotate({
           description: "For what moves, scales or has many states. Not for decoration.",
@@ -145,6 +146,9 @@ const ShowTool = Tool.make("t3_learn_show", {
         }),
       }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+    behind: Schema.optional(Schema.Boolean).annotate({
+      description: "Keep what is on the board and put these behind it.",
+    }),
   }),
   success: Schema.Struct({ state: Schema.String }),
   failure: OrchestratorMcpFailure,
@@ -220,4 +224,76 @@ const MarkTool = Tool.make("t3_learn_mark", {
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButTeachers);
 
-export const LearnToolkit = Toolkit.make(StateTool, PlanTool, ShowTool, MarkTool);
+const SourceTool = Tool.make("t3_learn_source", {
+  description:
+    "Reader only. Saves one source you have opened and read, and shows it to the learner and their teacher at once. Saving the same address again replaces it. Gives back the learner's map as it is now.",
+  parameters: Schema.Struct({
+    title: text(200),
+    by: text(120).annotate({
+      description: "Who wrote it, and where: 'Ongaro and Ousterhout, USENIX ATC'.",
+    }),
+    year: Schema.NullOr(Schema.Int).annotate({ description: "null when the page doesn't say." }),
+    kind: LearnSource.fields.kind,
+    url: LearnSource.fields.url.annotate({ description: "The address you read it at." }),
+    gist: text(400).annotate({
+      description: "What it is and why it is worth this learner's time, in one or two sentences.",
+    }),
+    points: Schema.Array(text(500)).check(Schema.isMinLength(3), Schema.isMaxLength(10)).annotate({
+      description:
+        "What a good engineer would underline, in your own words, each clear without the rest: how it works, numbers with their unit and conditions, a decision and its reason, what went wrong, a limit. Never 'the post discusses'.",
+    }),
+    part: text(240).annotate({
+      description:
+        "What to read in the original, and why there: 'Section 5.4: why old terms can't commit'.",
+    }),
+    idea: Schema.optional(LearnIdeaId).annotate({
+      description: "Id of the idea on the map it helps with most.",
+    }),
+  }),
+  success: Schema.Struct({ state: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    Learn.Learn,
+  ],
+})
+  .annotate(Tool.Title, "Save a source")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButReaders);
+
+const DigestTool = Tool.make("t3_learn_digest", {
+  description:
+    "Reader only. What all saved sources say together, shown above them. Call it once you are through, and again after you added more; it replaces the last one.",
+  parameters: Schema.Struct({
+    digest: text(5_000).annotate({
+      description:
+        "Markdown, 200 to 450 words: what they agree on, where they disagree and why, what changed over the years, what is still open. Name a source by linking it. Close with the order to read them in, if they read only three.",
+    }),
+  }),
+  success: Schema.Struct({ state: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    Learn.Learn,
+  ],
+})
+  .annotate(Tool.Title, "Sum up the sources")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButReaders);
+
+export const LearnToolkit = Toolkit.make(
+  StateTool,
+  PlanTool,
+  ShowTool,
+  MarkTool,
+  SourceTool,
+  DigestTool,
+);

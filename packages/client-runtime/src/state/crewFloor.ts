@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import { resolveStaffInbox, type StaffInboxReason } from "./staffInbox.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
@@ -56,7 +57,7 @@ export function resolveCrewFloor(
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       thread.source.staffRole === "chief" ||
-      thread.source.staffRole === "teacher"
+      isLearnRole(thread.source.staffRole)
     )
       continue;
     const key = keyOf(thread.environmentId, thread.projectId);

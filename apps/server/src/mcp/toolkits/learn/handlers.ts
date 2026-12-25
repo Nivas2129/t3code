@@ -22,6 +22,16 @@ const teacher = Effect.fn("LearnToolkit.teacher")(function* () {
   return { threadId: caller.id, learn: yield* Learn.Learn };
 });
 
+const reader = Effect.fn("LearnToolkit.reader")(function* () {
+  const { caller } = yield* readCaller();
+  if (caller?.staffRole !== "reader")
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Only whoever reads for a subject on the Learn page saves its sources.",
+    });
+  return { readerId: caller.id, learn: yield* Learn.Learn };
+});
+
 /** Without a browser to try a page in, it is shown at this height, which the frame corrects. */
 const untried = () => Effect.succeed({ contentHeight: 420, consoleMessages: [] });
 
@@ -83,7 +93,10 @@ const handlers = {
           };
         }),
       );
-      return { state: yield* learn.show(threadId, steps).pipe(Effect.mapError(invalid)) };
+      const state = yield* learn
+        .show(threadId, steps, input.behind === true ? "behind" : "instead")
+        .pipe(Effect.mapError(invalid));
+      return { state };
     }),
   ),
   t3_learn_mark: McpToolAccess.actsAsCaller(({ explained, known, note }) =>
@@ -97,6 +110,21 @@ const handlers = {
         })
         .pipe(Effect.mapError(invalid));
       return { state };
+    }),
+  ),
+  t3_learn_source: McpToolAccess.actsAsCaller(({ idea, ...source }) =>
+    Effect.gen(function* () {
+      const { readerId, learn } = yield* reader();
+      const state = yield* learn
+        .addSource(readerId, { ...source, ideaId: idea ?? null })
+        .pipe(Effect.mapError(invalid));
+      return { state };
+    }),
+  ),
+  t3_learn_digest: McpToolAccess.actsAsCaller(({ digest }) =>
+    Effect.gen(function* () {
+      const { readerId, learn } = yield* reader();
+      return { state: yield* learn.sumUp(readerId, digest).pipe(Effect.mapError(invalid)) };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof LearnToolkit.tools>;

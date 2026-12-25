@@ -20,6 +20,7 @@ import * as Learn from "./Learn.ts";
 import { readChecks } from "./runCode.ts";
 
 const threadId = ThreadId.make("teacher");
+const readerId = ThreadId.make("reader");
 
 /** A learner's desk with a teacher who only listens. */
 const withLesson = <A, E>(
@@ -55,6 +56,7 @@ const withLesson = <A, E>(
             Layer.succeed(StaffThreads.StaffThreads, {
               ensure: () => Effect.die("A lesson has no chief."),
               openTeacher: () => Effect.succeed(threadId),
+              openReader: () => Effect.succeed(readerId),
             }),
             Layer.succeed(ProjectService.ProjectService, {
               getById: () => Effect.succeedNone,
@@ -140,7 +142,7 @@ it.effect("goes through the steps in turn and tells the teacher after the last",
   withLesson(({ learn, told, board, answer }) =>
     Effect.gen(function* () {
       told.length = 0;
-      yield* learn.show(threadId, [choose("One"), choose("Two")]);
+      yield* learn.show(threadId, [choose("One"), choose("Two")], "instead");
       const [one, ...hidden] = yield* board;
       assert.isEmpty(hidden);
       yield* answer(one!.id, { answer: "10" });
@@ -161,7 +163,7 @@ it.effect("drops what was planned next once something goes wrong", () =>
   withLesson(({ learn, told, board, answer }) =>
     Effect.gen(function* () {
       told.length = 0;
-      yield* learn.show(threadId, [choose("One"), choose("Two")]);
+      yield* learn.show(threadId, [choose("One"), choose("Two")], "instead");
       yield* answer((yield* board)[0]!.id, { answer: "500" });
       assert.deepEqual(
         (yield* board).map(({ verdict }) => verdict),
@@ -176,16 +178,18 @@ it.live("tries a code step out first, and counts it once the checks pass", () =>
   withLesson(({ learn, told, board }) =>
     Effect.gen(function* () {
       const bad = yield* Effect.flip(
-        learn.show(threadId, [python("def double(n):\n    return n\n")]),
+        learn.show(threadId, [python("def double(n):\n    return n\n")], "instead"),
       );
       assert.include(bad.message, "not ok two | 2, 2, 4");
       const solution = "def double(n):\n    return n * 2\n";
-      const done = yield* Effect.flip(learn.show(threadId, [python(solution, solution)]));
+      const done = yield* Effect.flip(
+        learn.show(threadId, [python(solution, solution)], "instead"),
+      );
       assert.include(done.message, "nothing to do");
       assert.isEmpty(yield* board);
 
       told.length = 0;
-      yield* learn.show(threadId, [python(solution)]);
+      yield* learn.show(threadId, [python(solution)], "instead");
       const stepId = (yield* board)[0]!.id;
       const run = (code: string) => learn.run({ threadId, stepId, code, hintsUsed: 1 });
       assert.deepEqual(
@@ -211,7 +215,7 @@ it.effect("lights an idea only after the learner used it, and keeps it on the ma
         },
       };
       assert.include((yield* Effect.flip(learn.mark(threadId, known))).message, "not got a step");
-      yield* learn.show(threadId, [choose("One")]);
+      yield* learn.show(threadId, [choose("One")], "instead");
       yield* answer((yield* board)[0]!.id, { answer: "10" });
       yield* learn.mark(threadId, known);
       const state = yield* learn.subscribe().pipe(Stream.runHead, Effect.map(Option.getOrThrow));
@@ -235,9 +239,11 @@ it.effect("lights an idea only after the learner used it, and keeps it on the ma
 it.effect("waits for the teacher's word on an explanation", () =>
   withLesson(({ learn, board, answer }) =>
     Effect.gen(function* () {
-      yield* learn.show(threadId, [
-        { ...choose("Why"), ask: { kind: "explain", lookFor: "Order" } },
-      ]);
+      yield* learn.show(
+        threadId,
+        [{ ...choose("Why"), ask: { kind: "explain", lookFor: "Order" } }],
+        "instead",
+      );
       yield* answer((yield* board)[0]!.id, { answer: "Because it is sorted" });
       assert.equal((yield* board)[0]!.verdict, "waiting");
       yield* learn.mark(threadId, {
@@ -257,3 +263,42 @@ it("reads checks and leaves the rest as what was printed", () => {
     printed: "hello",
   });
 });
+
+it.effect("shows what the reader saves, and tells the teacher with the next report", () =>
+  withLesson(({ learn, told, board, answer }) =>
+    Effect.gen(function* () {
+      const source = {
+        title: "In Search of an Understandable Consensus Algorithm",
+        by: "Ongaro and Ousterhout",
+        year: 2014,
+        kind: "paper" as const,
+        url: "https://raft.github.io/raft.pdf",
+        gist: "The paper behind Raft.",
+        points: ["One leader per term."],
+        part: "Section 5",
+        ideaId: "halving",
+      };
+      const lost = yield* Effect.flip(learn.addSource(readerId, { ...source, ideaId: "nowhere" }));
+      assert.include(lost.message, "halving");
+      yield* Effect.flip(learn.addSource(threadId, source));
+      yield* learn.addSource(readerId, source);
+      yield* learn.addSource(readerId, { ...source, gist: "Read again." });
+      yield* learn.sumUp(readerId, "They agree.");
+      const standing = yield* learn.standing(threadId);
+      assert.include(standing, "Read again.");
+      assert.include(standing, "They agree.");
+
+      yield* learn.show(
+        threadId,
+        [{ ...choose("Theory"), ask: { kind: "read" as const } }, choose("Use it")],
+        "instead",
+      );
+      told.length = 0;
+      yield* answer((yield* board)[0]!.id, {});
+      assert.isEmpty(told);
+      yield* answer((yield* board)[1]!.id, { answer: "10" });
+      assert.include(told[0], '"Theory" (halving): read.');
+      assert.include(told[0], "1 new sources");
+    }),
+  ),
+);

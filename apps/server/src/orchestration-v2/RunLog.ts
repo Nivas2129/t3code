@@ -38,7 +38,7 @@ export const readRunLog = Effect.fn("RunLog.read")(function* (
         AND runs.requested_at < ${until}
         AND json_extract(runs.payload_json, '$.startedAt') IS NOT NULL
         AND threads.deleted_at IS NULL
-        AND COALESCE(json_extract(threads.payload_json, '$.staffRole'), '') <> 'teacher'
+        AND COALESCE(json_extract(threads.payload_json, '$.staffRole'), '') NOT IN ('teacher', 'reader')
       ORDER BY runs.requested_at DESC
       LIMIT ${RUN_LOG_LIMIT}
     `,

@@ -100,6 +100,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
+  isLearnRole,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -2392,7 +2393,7 @@ export default function ChatView(props: ChatViewProps) {
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
   const role = activeThreadShell?.source.staffRole;
   // A teacher's chat opened by itself is an ordinary one.
-  const staffRole = role === "teacher" ? undefined : role;
+  const staffRole = isLearnRole(role) ? undefined : role;
   const crewChat = crewView && !embedded && !poppedOut && staffRole !== undefined;
   const detailsCardThread = embedded || crewChat ? null : activeThreadRef;
   const threadPanelInlineOpen = useRightPanelStore((state) =>

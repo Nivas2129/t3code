@@ -24,6 +24,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type OrchestrationV2TurnItem,
+  isLearnRole,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
@@ -4380,7 +4381,7 @@ const make = Effect.gen(function* () {
       // The chief and leads report to each other, whatever access each project gives its threads.
       const betweenStaff =
         parent?.thread.staffRole !== undefined &&
-        parent.thread.staffRole !== "teacher" &&
+        !isLearnRole(parent.thread.staffRole) &&
         target.thread.staffRole !== undefined;
       if (!betweenStaff) yield* assertTargetWithinLimits(limits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread);

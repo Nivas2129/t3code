@@ -475,6 +475,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_learn_plan: tool(["Draw", "Drawing", "Drew", "your map"], "thread-send"),
   t3_learn_show: tool(["Prepare", "Preparing", "Prepared", "your next step"], "thread-send"),
   t3_learn_mark: tool(["Note", "Noting", "Noted", "what you know"], "thread-send"),
+  t3_learn_source: tool(["Add", "Adding", "Added", "a source"], "thread-send"),
+  t3_learn_digest: tool(["Sum up", "Summing up", "Summed up", "the sources"], "thread-send"),
   t3_overview: tool(["Look", "Looking", "Looked", "over all projects"], "thread-list"),
   t3_ally_send: tool(["Write", "Writing", "Wrote", "to an ally"], "thread-send"),
   t3_thread_import: tool(

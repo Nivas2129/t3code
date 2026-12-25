@@ -4113,6 +4113,7 @@ const layerWsRpc = (
           [WS_METHODS.learnRun]: (input) => learn.run(input),
           [WS_METHODS.learnRecall]: (input) => learn.recall(input).pipe(Effect.as({})),
           [WS_METHODS.learnNote]: (input) => learn.note(input).pipe(Effect.as({})),
+          [WS_METHODS.learnResearch]: (input) => learn.research(input).pipe(Effect.as({})),
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(

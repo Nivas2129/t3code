@@ -362,6 +362,11 @@ const codexAdditionalContext = () =>
     .map((entry) => entry.value)
     .join("");
 
+const learnOnly: ReadonlyArray<unknown> = [
+  McpInvocationContext.hiddenFromAllButTeachers,
+  McpInvocationContext.hiddenFromAllButReaders,
+];
+
 it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
   // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
   it.effect(
@@ -373,9 +378,8 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
           .filter(
             ({ tool, annotations }) =>
               tool._meta?.["anthropic/alwaysLoad"] !== undefined &&
-              // Only a teacher is offered its board.
-              Context.getOrUndefined(annotations, McpSchema.EnabledWhen) !==
-                McpInvocationContext.hiddenFromAllButTeachers,
+              // Only a teacher and a reader are offered these.
+              !learnOnly.includes(Context.getOrUndefined(annotations, McpSchema.EnabledWhen)),
           )
           .map(({ tool }) => [tool.name, tool._meta]);
         expect(alwaysLoad).toEqual([
@@ -406,7 +410,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                   // Only the staff has these; every other thread pays for the rest.
                   enabledWhen !== McpInvocationContext.hiddenFromAllButChiefs &&
                   enabledWhen !== McpInvocationContext.hiddenFromAllButStaff &&
-                  enabledWhen !== McpInvocationContext.hiddenFromAllButTeachers &&
+                  !learnOnly.includes(enabledWhen) &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly
                 );
               })

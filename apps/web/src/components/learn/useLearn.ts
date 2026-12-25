@@ -1,10 +1,12 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { LearnBoard, LearnState } from "@t3tools/contracts/learn";
 import { dueRecalls } from "@t3tools/shared/learnMemory";
@@ -25,6 +27,27 @@ import { crewById } from "../overview/crew";
 
 /** Kakashi teaches here too. */
 export const TEACHER = crewById("kakashi");
+
+/** How a teacher or a reader is getting on. */
+export type TeacherState = "working" | "stuck" | "idle";
+
+export function teacherState(thread: EnvironmentThreadShell): TeacherState {
+  switch (resolveThreadListRowStatus(thread)) {
+    case "working":
+    case "preparing":
+    case "waiting":
+      return "working";
+    case "approval":
+    case "input":
+    case "action":
+    case "request":
+    case "failed":
+    case "limited":
+      return "stuck";
+    default:
+      return "idle";
+  }
+}
 
 /** Everything being learned, without subjects that were put away. Null until it is known. */
 export function useLearnState(): LearnState | null {
@@ -70,6 +93,7 @@ export function useLearnActions() {
   const runCode = useAtomCommand(serverEnvironment.learnRun, quiet);
   const recall = useAtomCommand(serverEnvironment.learnRecall, quiet);
   const note = useAtomCommand(serverEnvironment.learnNote, quiet);
+  const research = useAtomCommand(serverEnvironment.learnResearch, quiet);
   const run =
     <I, A, E>(
       command: (value: {
@@ -99,6 +123,7 @@ export function useLearnActions() {
     runCode: run(runCode, gt`Could not run your code`),
     recall: run(recall, gt`Could not save how it went`),
     note: run(note, gt`Could not save this`),
+    research: run(research, gt`Could not look for sources`),
   };
 }
 

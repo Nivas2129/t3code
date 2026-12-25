@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import type { CrewFloor } from "./crewFloor.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { isStaffThread } from "./staffInbox.ts";
@@ -29,7 +30,7 @@ export function resolveLiveWall(
       !tiles.has(thread.id) &&
       thread.archivedAt === null &&
       thread.source.staffRole !== "chief" &&
-      thread.source.staffRole !== "teacher" &&
+      !isLearnRole(thread.source.staffRole) &&
       at !== null &&
       (toSortableTimestamp(at) ?? 0) >= options.since
     )

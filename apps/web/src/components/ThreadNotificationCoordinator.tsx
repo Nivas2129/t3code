@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -271,7 +272,7 @@ export function startThreadNotifications(
     } = getClientSettings();
     const { chiefs } = readEnvironmentSettings(environmentId);
     // A learner is on the page, or comes back to it when they like.
-    if (kind === "completion" && thread.source.staffRole === "teacher") return;
+    if (kind === "completion" && isLearnRole(thread.source.staffRole)) return;
     // The chief or lead who gave out the work says how it went, once.
     if (
       chiefOfStaffEnabled &&

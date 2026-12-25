@@ -86,8 +86,8 @@ export type LearnLanguage = typeof LearnLanguage.Type;
 
 /** What the learner does with a step. */
 export const LearnAsk = Schema.Union([
-  /** Read on: only for the last step of a subject or a pause. */
-  Schema.Struct({ kind: Schema.Literal("next") }),
+  /** Theory: nothing to answer. */
+  Schema.Struct({ kind: Schema.Literal("read") }),
   Schema.Struct({ kind: Schema.Literal("choose"), options: Schema.Array(Schema.String) }),
   Schema.Struct({ kind: Schema.Literal("explain") }),
   Schema.Struct({
@@ -136,8 +136,37 @@ export const LearnStep = Schema.Struct({
 });
 export type LearnStep = typeof LearnStep.Type;
 
+/** A paper, post or page that was read for the learner. */
+export const LearnSource = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  /** Who wrote it, and where. */
+  by: Schema.String,
+  year: Schema.NullOr(Schema.Int),
+  kind: Schema.Literals(["paper", "blog", "docs", "talk", "code", "book"]),
+  url: Schema.String.check(Schema.isPattern(/^https?:\/\/\S+$/), Schema.isMaxLength(600)),
+  /** What it is and why it is worth the time. */
+  gist: Schema.String,
+  /** What to take from it. */
+  points: Schema.Array(Schema.String),
+  /** The part worth reading in the original. */
+  part: Schema.String,
+  ideaId: Schema.NullOr(LearnIdeaId),
+});
+export type LearnSource = typeof LearnSource.Type;
+
+export const LearnReading = Schema.Struct({
+  /** The thread that looks for sources, once there is one. */
+  readerId: Schema.NullOr(ThreadId),
+  /** What the sources say together, in Markdown. */
+  digest: Schema.String,
+  sources: Schema.Array(LearnSource),
+});
+export type LearnReading = typeof LearnReading.Type;
+
 export const LearnBoard = Schema.Struct({
   threadId: ThreadId,
+  reading: LearnReading,
   /** Every step up to the one the learner is at, oldest first. */
   steps: Schema.Array(LearnStep),
 });
@@ -162,12 +191,19 @@ export type LearnStartInput = typeof LearnStartInput.Type;
 
 export const LearnStartResult = Schema.Struct({ threadId: ThreadId });
 
+export const LearnResearchInput = Schema.Struct({
+  threadId: ThreadId,
+  /** What to look for beyond the subject itself. */
+  ask: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(LEARN_ASK_MAX_CHARS))),
+});
+export type LearnResearchInput = typeof LearnResearchInput.Type;
+
 const LEARN_ANSWER_MAX_CHARS = 60_000;
 
 export const LearnAnswerInput = Schema.Struct({
   threadId: ThreadId,
   stepId: Schema.String,
-  /** The option's words, an explanation or code. Empty for `next` and for a learner who gives up. */
+  /** The option's words, an explanation or code. Empty for `read` and for a learner who gives up. */
   answer: Schema.String.check(Schema.isMaxLength(LEARN_ANSWER_MAX_CHARS)),
   /** Said before the answer was checked. A right guess is not yet known. */
   sure: Schema.Boolean,

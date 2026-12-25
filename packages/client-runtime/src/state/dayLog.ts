@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import type { RunLogEntry } from "@t3tools/contracts/project";
 
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -50,7 +51,7 @@ export function withLiveRuns(
   for (const { latestRun: run, ...thread } of threads) {
     const role = thread.source.staffRole ?? null;
     // Lessons are no work.
-    if (run?.startedAt == null || role === "teacher") continue;
+    if (run?.startedAt == null || isLearnRole(role)) continue;
     const at = Date.parse(run.startedAt);
     if (at < window.since || at >= window.until) continue;
     byId.set(run.runId, {

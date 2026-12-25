@@ -160,6 +160,7 @@ import {
   type OrchestrationV2WorkflowRunHandles,
   type OrchestrationV2TurnItem,
   type OrchestrationV2WebSearchResult,
+  isLearnRole,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderMcpSignInError } from "@t3tools/contracts/provider";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -3041,7 +3042,7 @@ export function makeClaudeQueryOptions(input: {
   const selectedTools =
     input.staffRole === undefined
       ? (input.tools ?? CLAUDE_CODE_PRESET_TOOLS)
-      : input.staffRole === "teacher"
+      : isLearnRole(input.staffRole)
         ? CLAUDE_TEACHER_TOOLS
         : CLAUDE_STAFF_TOOLS;
   const selectionSettings =
@@ -3193,7 +3194,7 @@ export function makeClaudeQueryOptions(input: {
           helperModelInstructions(
             input.staffRole === undefined ? environment?.CLAUDE_CODE_SUBAGENT_MODEL : undefined,
           ) +
-          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined || input.staffRole === "teacher"
+          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined || isLearnRole(input.staffRole)
             ? ""
             : t3CodeOrchestrationInstructions({
                 widgetRouting: input.homeWidgetsAvailable === true,

@@ -24,6 +24,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
+  isLearnRole,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
@@ -658,8 +659,9 @@ export const layerWithOptions = (
                 mcpProject: undefined,
                 browser: false,
                 device: false,
-                tools:
-                  thread.staffRole === "teacher" ? EMPTY_MCP_PROVIDER_SESSION_TOOLS : STAFF_TOOLS,
+                tools: isLearnRole(thread.staffRole)
+                  ? EMPTY_MCP_PROVIDER_SESSION_TOOLS
+                  : STAFF_TOOLS,
               };
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),

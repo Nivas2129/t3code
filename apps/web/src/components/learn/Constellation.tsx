@@ -97,6 +97,8 @@ function Star(props: {
   readonly here: boolean;
   /** Says what it is when pointed at. */
   readonly named: boolean;
+  /** Goes to where it is taught. */
+  readonly onPick: (() => void) | undefined;
 }) {
   const m = useMessages();
   const inDays = useInDays();
@@ -143,7 +145,11 @@ function Star(props: {
             type="button"
             aria-label={`${idea.title}. ${m(STANDING_LABEL[stands])}`}
             aria-current={props.here ? "step" : undefined}
-            className="absolute grid size-7 -translate-1/2 cursor-default place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={props.onPick}
+            className={cn(
+              props.onPick === undefined ? "cursor-default" : "cursor-pointer",
+              "absolute grid size-7 -translate-1/2 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            )}
             style={place}
           />
         }
@@ -175,6 +181,8 @@ export function Constellation(props: {
   readonly ideas: ReadonlyArray<LearnIdea>;
   readonly here?: string | null;
   readonly named?: boolean;
+  /** What a star does when chosen, for those that can be. */
+  readonly onPick?: (ideaId: string) => (() => void) | undefined;
   readonly className?: string;
 }) {
   const now = Date.parse(useNowMinute());
@@ -216,6 +224,7 @@ export function Constellation(props: {
           now={now}
           here={star.idea.id === props.here}
           named={props.named ?? false}
+          onPick={props.onPick?.(star.idea.id)}
         />
       ))}
     </div>

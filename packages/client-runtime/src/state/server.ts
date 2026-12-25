@@ -2151,6 +2151,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:learn:note",
       tag: WS_METHODS.learnNote,
     }),
+    learnResearch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:learn:research",
+      tag: WS_METHODS.learnResearch,
+    }),
     clearChiefCard: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:chief-cards:clear",
       tag: WS_METHODS.chiefCardsClear,

@@ -1,3 +1,4 @@
+import { isLearnRole } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
@@ -56,7 +57,7 @@ export function resolveStaffInbox(
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       // The Learn page says what waits there.
-      thread.source.staffRole === "teacher"
+      isLearnRole(thread.source.staffRole)
     )
       continue;
     if (effectiveSnoozed(thread, options)) {
