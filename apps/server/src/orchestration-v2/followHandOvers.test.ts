@@ -72,3 +72,30 @@ it("follows a thread the chief launched itself", () => {
   });
   expect(own).toMatchObject({ staffId: "scratch", workerIds: ["scratch"], reportedAt: at(9) });
 });
+
+it("does not take one chief's answer to another for a request", () => {
+  const handOvers = followHandOvers({
+    chiefIds: new Set([id("home"), id("work")]),
+    staffIds: new Set([id("home"), id("work")]),
+    runs: [
+      run("home", 1, 0, 9),
+      run("work", 1, 1, 9),
+      run("home", 2, 12, 15),
+      run("work", 2, 13, 20),
+    ],
+    launches: [],
+    messages: [
+      message("home", "work", 1, "work-1"),
+      message("work", "home", 5, "home-1"),
+      message("home", "work", 6, "work-1"),
+      message("work", "home", 8, "home-2"),
+      message("home", "work", 13, "work-2"),
+      message("work", "home", 14, "home-2"),
+    ],
+  });
+  expect(handOvers.map(({ chiefId, askedAt }) => [chiefId, askedAt])).toEqual([
+    ["home", at(1)],
+    ["home", at(6)],
+    ["home", at(13)],
+  ]);
+});

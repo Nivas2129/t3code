@@ -130,3 +130,23 @@ it("leaves a lead's open question with the request it was about", () => {
     0,
   ]);
 });
+
+it("ends when chiefs pass work round in a circle", () => {
+  const between = (chiefId: string, staffId: string, minute: number) =>
+    handOver({
+      chiefId,
+      chiefRunId: `${chiefId}-1`,
+      staffId,
+      runIds: [`${staffId}-1`],
+      workerIds: [],
+      askedAt: `2026-04-10T10:${String(minute).padStart(2, "0")}:00.000Z`,
+    });
+  // Without the memory of what was seen, sixty of these never end.
+  const handOvers = Array.from({ length: 60 }, (_, index) =>
+    index % 2 === 0 ? between("home", "work", index) : between("work", "home", index),
+  );
+  const chief = (id: string) =>
+    thread(id, { source: { staffRole: "chief" }, ...run(`${id}-1`, "running") });
+  const threads = new Map(["home", "work"].map((id) => [id as ThreadId, chief(id)]));
+  expect(resolveHandOver(handOvers[0]!, handOvers, threads)?.kind).toBe("working");
+});

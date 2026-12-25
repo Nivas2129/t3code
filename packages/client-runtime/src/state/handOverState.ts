@@ -39,7 +39,11 @@ export function resolveHandOver(
   handOver: HandOver,
   handOvers: ReadonlyArray<HandOver>,
   threads: ReadonlyMap<ThreadId, EnvironmentThreadShell>,
+  /** Chiefs can pass work round in a circle, so each request is looked at once. */
+  seen: Set<HandOver> = new Set(),
 ): HandOverState | null {
+  if (seen.has(handOver)) return null;
+  seen.add(handOver);
   const staff = threads.get(handOver.staffId);
   if (staff === undefined) return null;
   const { askedAt, reportedAt } = handOver;
@@ -52,7 +56,7 @@ export function resolveHandOver(
         ({ chiefId, chiefRunId }) =>
           chiefId === handOver.staffId && handOver.runIds.includes(chiefRunId),
       )
-      .flatMap((next) => resolveHandOver(next, handOvers, threads) ?? []);
+      .flatMap((next) => resolveHandOver(next, handOvers, threads, seen) ?? []);
     const first = (["needs", "working", "queued", "stopped", "done"] as const)
       .map((kind) => further.find((state) => state.kind === kind))
       .find((state) => state !== undefined);

@@ -118,5 +118,16 @@ export function followHandOvers(input: {
       },
     ];
   });
-  return [...own, ...passedOn];
+  // Between two chiefs, an answer looks like a request the other way round.
+  const requests: Array<HandOver> = [];
+  for (const next of passedOn) {
+    const answers = requests.some(
+      (request) =>
+        request.chiefId === next.staffId &&
+        request.staffId === next.chiefId &&
+        request.runIds.includes(next.chiefRunId),
+    );
+    if (!answers) requests.push(next);
+  }
+  return [...own, ...requests];
 }
