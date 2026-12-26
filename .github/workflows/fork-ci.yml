@@ -1,0 +1,228 @@
+# Runs the full suites for the fork's default branch, which ci.yml does not cover.
+# Kept apart from ci.yml, which needs Blacksmith runners, so upstream merges stay clean.
+# The commands mirror ci.yml's Linux jobs; its macOS lint is left out.
+name: Fork CI
+
+on:
+  push:
+    branches:
+      - chief-of-staff
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      # Every job installs the same store, so only this one saves it.
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      - &cache_electron
+        name: Cache Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
+
+      - &ensure_electron
+        name: Ensure Electron runtime is installed
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Check unused code
+        run: vp run knip:check
+
+      - name: Check generated files
+        if: ${{ !cancelled() }}
+        run: |
+          vp run --filter @t3tools/source-control-github generate --check
+          vp run --filter t3 generate --check
+          vp run --filter @t3tools/issue-tracker-linear generate --check
+          vp run html-render:generate --check
+          vp run i18n:check
+
+      - name: Check
+        if: ${{ !cancelled() }}
+        run: vpr check
+
+  test:
+    name: Test
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+
+      - &setup
+        name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+
+      - *cache_electron
+      - *ensure_electron
+
+      - name: Install browser secret helper build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+
+      - name: Test release checks
+        run: |
+          python3 -B .github/scripts/stage-preview-bundle.test.py
+          node --test .github/scripts/asc-next-build-number.test.mjs .github/scripts/check-nightly-release.test.cjs .github/scripts/thread-transfer-report.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/workflow-credentials.test.cjs
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' test
+
+  test_web:
+    name: Test Web ${{ matrix.shard }}
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - *checkout
+      - *setup
+
+      - &playwright_version
+        name: Resolve Playwright version
+        id: playwright_version
+        run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - &cache_chromium
+        name: Cache Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
+      # Skips the download when the cache already holds this browser.
+      - &install_chromium
+        name: Install Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Test
+        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  test_server:
+    name: Test Server ${{ matrix.shard }}
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - *checkout
+      - *setup
+      - *playwright_version
+      - *cache_chromium
+      - *install_chromium
+
+      # Unlike ci.yml's test:cached, this runs every file after a failure, so one run lists them all.
+      - name: Test
+        run: vp run --filter t3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  build:
+    name: Build
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup
+      - *cache_electron
+      - *ensure_electron
+
+      - name: Install build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config xvfb
+
+      - name: Build desktop pipeline
+        run: vp run build:desktop
+
+      - *playwright_version
+      - *cache_chromium
+      - *install_chromium
+
+      - name: Verify build outputs
+        run: |
+          node apps/desktop/scripts/verify-preload-bundle.mjs
+          node apps/web/scripts/verify-eager-chunks.ts
+          node apps/server/scripts/cli.ts build-exe
+          apps/server/dist-exe/t3 --version
+          timeout -k 10 3m node apps/web/scripts/verify-built-boot.ts
+
+      - name: Open the seeded thread in the built desktop app
+        run: |
+          electron=$(node -p "require('./apps/desktop/node_modules/electron')")
+          timeout -k 10 4m xvfb-run -a node scripts/smoke-desktop-app.ts --executable "$electron" \
+            --app apps/desktop --artifacts-dir "$RUNNER_TEMP/desktop-launch-check"
+
+  rust:
+    name: Rust
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cargo-target
+    steps:
+      - *checkout
+
+      - name: Setup Rust
+        id: rust_toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          components: rustfmt
+
+      - name: Cache Cargo artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            .cargo-target
+          key: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust_toolchain.outputs.cachekey }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/kde-snap-shot/Cargo.lock', 'native/hyprland-snap-shot/Cargo.lock') }}
+
+      - name: Check formatting and test Rust crates
+        run: |
+          for crate in resource-monitor kde-snap-shot hyprland-snap-shot; do
+            cargo fmt --manifest-path "native/$crate/Cargo.toml" -- --check
+            cargo test --locked --manifest-path "native/$crate/Cargo.toml"
+          done
+
+  release_smoke:
+    name: Release Smoke
+    if: github.repository == 'Nivas2129/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup
+
+      - name: Exercise release-only workflow steps
+        run: node scripts/release-smoke.ts
