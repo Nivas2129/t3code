@@ -147,6 +147,7 @@ export function LiveTile(props: {
           ) : null}
           {run?.startedAt != null && kind !== "needs" ? (
             <AgentElapsed
+              environmentId={thread.environmentId}
               agent={{
                 status: kind === "working" ? "running" : "completed",
                 startedAt: run.startedAt,

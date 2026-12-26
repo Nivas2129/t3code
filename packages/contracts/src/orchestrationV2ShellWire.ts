@@ -123,6 +123,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   toolOverrides: "keep",
   launchedFrom: "keep",
   staffRole: "keep",
+  lastResultAt: "null",
   lastVisitedAt: "null",
   opens: "null",
   titleRegeneration: "null",
