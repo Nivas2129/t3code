@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   changedInputCategories,
   compactStepOutput,
+  defaultConcurrency,
   runSteps,
   type InputCategoryDigests,
   type Step,
@@ -81,6 +82,23 @@ describe("check:changed", () => {
         assert.strictEqual(maxSerial, 1);
       }),
   );
+
+  it("runs one step at a time by default on Macs with 16 GB or less", () => {
+    const GiB = 1024 ** 3;
+    const steps = (platform: NodeJS.Platform, totalGiB: number, availableGiB = totalGiB) =>
+      defaultConcurrency({
+        platform,
+        cores: 12,
+        totalBytes: totalGiB * GiB,
+        availableBytes: availableGiB * GiB,
+      });
+    assert.strictEqual(steps("darwin", 8), 1);
+    assert.strictEqual(steps("darwin", 16), 1);
+    // Larger Macs keep counting total memory, other platforms available memory.
+    assert.strictEqual(steps("darwin", 24, 2), 4);
+    assert.strictEqual(steps("linux", 16), 2);
+    assert.strictEqual(steps("linux", 64, 12), 2);
+  });
 
   it("opens the built desktop app only for startup, settlement, and sidebar changes", () => {
     const packages = readWorkspace();
