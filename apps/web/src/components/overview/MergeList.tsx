@@ -151,6 +151,13 @@ function Row(props: {
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {note?.afterMerge == null ? null : (
+          <p className="mt-0.5 text-xs text-pretty" dir="auto">
+            <T>
+              Then, for you to do: <Var>{note.afterMerge}</Var>
+            </T>
+          </p>
+        )}
         {summary === null ? null : (
           <PullRequestProgress summary={summary}>
             {note === undefined ? null : <Risk risk={note.risk} />}

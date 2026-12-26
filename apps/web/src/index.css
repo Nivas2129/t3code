@@ -1126,6 +1126,60 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* A job under way: light that has travelled as long as the job has, up to now at the edge. */
+@utility job-beam {
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklab, var(--crew) 45%, transparent) 40%,
+    var(--crew)
+  );
+  &:dir(rtl) {
+    background: linear-gradient(
+      to left,
+      transparent,
+      color-mix(in oklab, var(--crew) 45%, transparent) 40%,
+      var(--crew)
+    );
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: width 600ms ease-out;
+  }
+}
+@utility job-beam-head {
+  background: color-mix(in oklab, var(--crew) 70%, white);
+  box-shadow:
+    0 0 6px 1px var(--crew),
+    0 0 22px 5px color-mix(in oklab, var(--crew) 40%, transparent);
+  /* Flares up when the agent says something new. */
+  @media (prefers-reduced-motion: no-preference) {
+    animation: job-beam-head 1.4s ease-out;
+  }
+}
+@keyframes job-beam-head {
+  from {
+    transform: scale(2.4);
+    background: white;
+  }
+}
+/* What the beam throws on the job above it, strongest where it has arrived. */
+@utility job-glow {
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--crew) 20%, transparent),
+    color-mix(in oklab, var(--crew) 4%, transparent) 60%,
+    transparent
+  );
+  mask-image: linear-gradient(to left, black, transparent);
+  &:dir(rtl) {
+    mask-image: linear-gradient(to right, black, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: width 600ms ease-out;
+  }
+}
+
 /* Where a character stops on the way from done to shipped; it walks when that changes. */
 @utility after-work-walker {
   inset-inline-start: calc(var(--place) * 100%);

@@ -44,6 +44,7 @@ import { MergeListCard, MergeListDialog, mergeRows } from "./MergeList";
 import { ReplyChips, UNDO_WINDOW_MS } from "./ReplyChips";
 import { ReplyField, TaskCard, TaskCardArrow, taskCardTitle } from "./TaskCard";
 import { cardId, cardKey, useChiefCards, useClearChiefCard, useMergeNotes } from "./useChiefCards";
+import { useAccountSwitch } from "./useAccountSwitch";
 import { useOpenQuestion } from "./useOpenQuestion";
 import { useThreadCrew } from "./useThreadCrew";
 import { useWorkingWords } from "./useWorkingWords";
@@ -104,13 +105,18 @@ function Ask(props: {
   const failed = props.entry.reason === "failed";
   // Nothing holds these open, so the answer goes out as a message.
   const byMessage = failed || props.said !== undefined;
-  const options = failed ? [{ text: "continue", label: gt`Continue` }] : question.options;
+  const accounts = useAccountSwitch(thread);
+  const options = failed
+    ? [...accounts.chips, { text: "continue", label: gt`Continue` }]
+    : question.options;
   const takesWords = byMessage || question.takesWords;
   const text = failed ? (thread.runtime?.lastError ?? "") : (props.said ?? question.text ?? "");
   const answer = async (value: string, how: "option" | "words") => {
     if (sending) return false;
     setSending(true);
-    const sent = byMessage ? await send(threadRef, value) : await question.answer(value, how);
+    const sent = byMessage
+      ? await (accounts.choose(value) ?? send(threadRef, value))
+      : await question.answer(value, how);
     setSending(false);
     if (!sent) return false;
     if (byMessage)
@@ -125,7 +131,9 @@ function Ask(props: {
     });
     return true;
   };
-  const open = () => props.onOpenThread(thread.id, thread.environmentId);
+  // A helper's own question is answered where the helper works.
+  const asker = question.helper ?? thread;
+  const open = () => props.onOpenThread(asker.id, asker.environmentId);
   return (
     <TaskCard
       label={gt`${{ name }} needs you`}
@@ -138,7 +146,7 @@ function Ask(props: {
           <TaskCardArrow />
         </button>
       }
-      from={isStaffThread(thread) ? undefined : thread.title}
+      from={isStaffThread(asker) ? undefined : asker.title}
       actions={
         // With no choices to tap, the field is the answer.
         writing || (takesWords && options.length === 0) ? (
@@ -631,6 +639,7 @@ function Desk(props: { readonly threadRef: ScopedThreadRef; readonly onOpenThrea
             <li>
               <Link
                 to="/live"
+                search={{ view: "watch" }}
                 className="flex h-7 items-center rounded-lg px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 {rows.length > ROW_LIMIT ? (

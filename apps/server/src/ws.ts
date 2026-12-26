@@ -193,6 +193,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as PromptHabits from "./orchestration-v2/PromptHabits.ts";
 import * as RunLog from "./orchestration-v2/RunLog.ts";
 import * as RunReply from "./orchestration-v2/RunReply.ts";
+import * as MachineJobs from "./jobs/MachineJobs.ts";
 import * as Learn from "./learn/Learn.ts";
 import * as StaffThreads from "./orchestration-v2/StaffThreads.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
@@ -3503,6 +3504,7 @@ const layerWsRpc = (
         const allies = yield* Allies.Allies;
         const chiefCards = yield* ChiefCards.ChiefCards;
         const learn = yield* Learn.Learn;
+        const machineJobs = yield* MachineJobs.MachineJobs;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -4105,6 +4107,10 @@ const layerWsRpc = (
           [WS_METHODS.alliesRemove]: (input) => allies.remove(input.allyId).pipe(Effect.as({})),
           [WS_METHODS.chiefCardsSubscribe]: (_input) => chiefCards.subscribe(),
           [WS_METHODS.chiefCardsClear]: (input) => chiefCards.clear(input).pipe(Effect.as({})),
+          [WS_METHODS.chiefCardsMergeStepDone]: (input) =>
+            chiefCards.mergeStepDone(input).pipe(Effect.as({})),
+          [WS_METHODS.machineJobsSubscribe]: () => machineJobs.subscribe(),
+          [WS_METHODS.machineJobsAct]: (input) => machineJobs.act(input).pipe(Effect.as({})),
           [WS_METHODS.learnSubscribe]: () => learn.subscribe(),
           [WS_METHODS.learnSubscribeBoard]: ({ threadId }) => learn.subscribeBoard(threadId),
           [WS_METHODS.learnStart]: (input) =>
@@ -5398,6 +5404,7 @@ export const layer = Layer.unwrap(
     const allies = yield* Allies.Allies;
     const chiefCards = yield* ChiefCards.ChiefCards;
     const learn = yield* Learn.Learn;
+    const machineJobs = yield* MachineJobs.MachineJobs;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -5450,9 +5457,10 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(Allies.Allies, allies)),
               Layer.provide(
-                Layer.merge(
+                Layer.mergeAll(
                   Layer.succeed(ChiefCards.ChiefCards, chiefCards),
                   Layer.succeed(Learn.Learn, learn),
+                  Layer.succeed(MachineJobs.MachineJobs, machineJobs),
                 ),
               ),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),

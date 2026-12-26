@@ -2065,6 +2065,14 @@ function OpenCommandPaletteDialog(props: {
       title: gt`Watch everyone live`,
       searchTerms: ["live", "watch", "agents", "workers", "what is running"],
       icon: <LayoutGridIcon className={ITEM_ICON_CLASS} />,
+      run: () => navigate({ to: "/live", search: { view: "watch" } }),
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:staff-jobs",
+      title: gt`Show all jobs`,
+      searchTerms: ["jobs", "board", "queue", "builds", "tests", "finished", "results", "waiting"],
+      icon: <LayoutListIcon className={ITEM_ICON_CLASS} />,
       run: () => navigate({ to: "/live" }),
     });
     actionItems.push({

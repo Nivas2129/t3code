@@ -4557,6 +4557,8 @@
   "16c02d4e869171fd": "Kontekst skompaktowany",
   "5ef0f0c490befdec": ["Odrzucono · ", ["label"]],
   "dd7a0e610bf902ea": ["Zatrzymano · ", ["label"]],
+  "15ab263725a43840": ["Zablokowano · ", ["label"]],
+  "a6602278a97f816d": ["Nic nie znaleziono · ", ["label"]],
   "9853fc48123a72bc": ["Niepowodzenie · ", ["label"]],
   "72161971be7a78f6": "Wykonywanie polecenia",
   "0ab0a23e9ef2d537": "Nieudane polecenie",

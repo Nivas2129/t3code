@@ -4,12 +4,15 @@ import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isRuntimeModeAbove, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as ServerConfig from "../config.ts";
+import { hostNotes, jobCommandPath } from "../jobs/jobNotes.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -145,6 +148,22 @@ export const layerFromProjectStore: Layer.Layer<
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const { managedPolicy } = serverSettings;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
+    const platform = yield* HostProcess.Platform;
+    const { SHELL: shell } = yield* HostProcess.Environment;
+    // Without it, as in tests of one layer, nothing runs that could give out turns.
+    const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+    const readHostNotes = serverSettings.getSettings.pipe(
+      Effect.map(({ machineJobs }) => machineJobs),
+      Effect.orElseSucceed(() => false),
+      Effect.map((takeTurns) =>
+        hostNotes({
+          platform,
+          shell,
+          jobCommand:
+            takeTurns && Option.isSome(config) ? jobCommandPath(config.value.stateDir) : null,
+        }),
+      ),
+    );
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
@@ -178,12 +197,17 @@ export const layerFromProjectStore: Layer.Layer<
               }),
             ),
           ));
+        const notes =
+          input.thread.staffRole === "chief" || input.thread.staffRole === "lead"
+            ? ""
+            : yield* readHostNotes;
         const policy = {
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(input.thread.staffRole === undefined ? {} : { staffRole: input.thread.staffRole }),
+          ...(notes === "" ? {} : { hostNotes: notes }),
         };
         if (input.includeWorkspace === false)
           return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);

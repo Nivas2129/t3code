@@ -16,6 +16,7 @@
     "./chiefCard": "./src/chiefCard.ts",
     "./handOver": "./src/handOver.ts",
     "./learn": "./src/learn.ts",
+    "./machineJobs": "./src/machineJobs.ts",
     "./threadCosts": "./src/threadCosts.ts",
     "./assets": "./src/assets.ts",
     "./assistantCitations": "./src/assistantCitations.ts",

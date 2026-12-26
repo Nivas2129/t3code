@@ -4216,6 +4216,8 @@
   "16c02d4e869171fd": "Context compacted",
   "5ef0f0c490befdec": ["Declined · ", ["label"]],
   "dd7a0e610bf902ea": ["Stopped · ", ["label"]],
+  "15ab263725a43840": ["Blocked · ", ["label"]],
+  "a6602278a97f816d": ["Found nothing · ", ["label"]],
   "9853fc48123a72bc": ["Failed · ", ["label"]],
   "72161971be7a78f6": "Running command",
   "0ab0a23e9ef2d537": "Failed command",

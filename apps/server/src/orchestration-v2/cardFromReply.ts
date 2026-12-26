@@ -42,3 +42,9 @@ export function questionFromReply(reply: string): { title: string; line: string 
     ? { title: cut(question, TITLE_LENGTH), line: cut(question, LINE_LENGTH) }
     : { title: question, line: context };
 }
+
+/** The user's own words in a request that quotes them, or else how it opens. */
+export function titleFromRequest(request: string): string {
+  const quoted = /\buser\b[^"“\n]{0,120}["“]([^"“”]{8,})["”]/i.exec(plain(request))?.[1];
+  return cardFromReply(quoted ?? request)?.title ?? "";
+}

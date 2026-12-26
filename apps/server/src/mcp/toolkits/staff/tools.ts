@@ -7,6 +7,7 @@ import {
   OrchestratorMcpPrompt,
   OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts/orchestratorMcp";
+import { MachineJobActInput } from "@t3tools/contracts/machineJobs";
 import { CHIEF_NOTE_MAX_CHARS } from "@t3tools/contracts/settings";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -14,6 +15,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
+import * as MachineJobs from "../../../jobs/MachineJobs.ts";
 import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { StaffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import * as StaffThreads from "../../../orchestration-v2/StaffThreads.ts";
@@ -170,6 +172,10 @@ const MergeListTool = Tool.make("t3_merge_list", {
           description:
             "What must still happen before a merge is safe, such as a test on a phone, in under 60 characters. Leave out when it is ready.",
         }),
+        afterMerge: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))).annotate({
+          description:
+            "What the user must do themselves after the merge for it to work, such as deploy, restart a service, set a key or run a migration, in the right order, in under 120 characters. It stays in front of them until they tick it. Leave out when a merge is all.",
+        }),
       }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
   }),
@@ -190,10 +196,49 @@ const MergeListTool = Tool.make("t3_merge_list", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButStaff);
 
+const JobsTool = Tool.make("t3_jobs", {
+  description:
+    "Chief of Staff and leads only. Builds and tests of every project, which take turns on this computer: what runs, what waits in line, and for what. Without input it only looks. Move, stop or hold jobs when the user asks for it, or when another job must not wait for one.",
+  parameters: Schema.Struct({
+    job: Schema.optional(MachineJobActInput).annotate({
+      description:
+        "first: goes next. start: starts now, however busy the computer is. stop: ends it, or takes it out of the line.",
+    }),
+    hold: Schema.optional(Schema.Boolean).annotate({
+      description: "true keeps every new job from starting until false; those that run go on.",
+    }),
+  }),
+  success: Schema.Struct({
+    held: Schema.Boolean,
+    waitsFor: Schema.NullOr(Schema.String),
+    jobs: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        title: Schema.String,
+        state: Schema.Literals(["running", "waiting"]),
+        since: Schema.String,
+        thread: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    MachineJobs.MachineJobs,
+  ],
+})
+  .annotate(Tool.Title, "Builds and tests on this computer")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromAllButStaff);
+
 export const StaffToolkit = Toolkit.make(
   LeadAssignTool,
   OverviewTool,
   CardTool,
   MergeListTool,
   NoteTool,
+  JobsTool,
 );

@@ -10,6 +10,7 @@ import { resolveCommandPaths } from "./shell.ts";
 const NodeRuntimeFeature = Schema.Literals([
   "Local device support",
   "Device automation",
+  "Taking turns with builds",
   "Antigravity",
   "Antigravity sign-in",
 ]);

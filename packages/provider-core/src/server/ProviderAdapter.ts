@@ -85,6 +85,8 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
   workspace: Schema.optional(ProviderAdapterRuntimeWorkspace),
   /** Adds the instructions of the chief or a project's lead to the agent's own. */
   staffRole: Schema.optional(OrchestrationV2StaffRole),
+  /** What an agent with a shell should know about this computer, ready to send. */
+  hostNotes: Schema.optional(Schema.String),
   /**
    * Variables the workspace adds to the agent's processes, such as `GH_TOKEN` for the GitHub
    * login Settings chose for its repository. Secret until the adapter hands them to a process.

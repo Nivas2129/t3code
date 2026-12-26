@@ -19,7 +19,7 @@ export function afterWorkWords(rule: AfterWork | undefined): string {
   const steps = [
     ...(rule.review
       ? [
-          "have a worker who did not write it review it, until the review finds nothing that matters",
+          "have a worker who did not write it review it and what matters fixed, for three rounds at most",
         ]
       : []),
     ...SHIP[rule.upTo],

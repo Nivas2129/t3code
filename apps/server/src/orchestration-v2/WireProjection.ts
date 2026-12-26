@@ -25,6 +25,7 @@ import {
   omitToolOutputImageData,
   toolOutputImages,
 } from "@t3tools/shared/toolOutput";
+import { withQuietOutcome } from "./toolItemStorage.ts";
 
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
@@ -525,7 +526,7 @@ export function projectTurnItemForWire(
   item: OrchestrationV2TurnItem,
   options?: WireProjectionOptions,
 ): OrchestrationV2TurnItem {
-  const projected = projectTurnItemForWireBase(item);
+  const projected = withQuietOutcome(item, projectTurnItemForWireBase(item));
   return options?.compactItemBodies === true ? compactTurnItemBodyForWire(projected) : projected;
 }
 

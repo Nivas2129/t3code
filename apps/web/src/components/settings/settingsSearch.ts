@@ -540,6 +540,24 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "backup-accounts",
+    title: msg("Backup account"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota limit credits run out second account switch fallback")],
+  },
+  {
+    id: "machine-jobs",
+    title: msg("Builds and tests take turns"),
+    to: "/settings/threads",
+    searchTerms: [msg("queue line parallel builds tests heavy cpu memory slow computer jobs")],
+  },
+  {
+    id: "machine-job-slots",
+    title: msg("At the same time"),
+    to: "/settings/threads",
+    searchTerms: [msg("queue builds tests how many parallel jobs slots")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

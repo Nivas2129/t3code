@@ -1,3 +1,4 @@
+import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -12,12 +13,22 @@ import { readThreadShell } from "~/state/entities";
 import { startComposerTurn } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
+/** Goes on with a run that stopped, on another model or account; the text is left empty then. */
+export type ThreadContinuation = Pick<
+  StartThreadTurnInput,
+  "manualContinuationOfRunId" | "modelSelection"
+>;
+
 /** Sends plain text to a listed thread without opening it. False after a failure it has reported. */
 export function useSendThreadMessage() {
   const gt = useGT();
   const m = useMessages();
   const startTurn = useOrchestrationCommand(startComposerTurn, { reportFailure: false });
-  return async (target: ScopedThreadRef, text: string): Promise<boolean> => {
+  return async (
+    target: ScopedThreadRef,
+    text: string,
+    continuation?: ThreadContinuation,
+  ): Promise<boolean> => {
     const thread = readThreadShell(target);
     if (thread === null) return false;
     const result = await startTurn({
@@ -27,6 +38,7 @@ export function useSendThreadMessage() {
         message: { messageId: newMessageId(), role: "user", text, attachments: [] },
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
+        ...(continuation === undefined ? {} : { ...continuation, dispatchMode: "start" }),
       },
     });
     if (result._tag === "Success") return true;

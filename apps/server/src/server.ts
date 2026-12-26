@@ -224,6 +224,7 @@ import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as Allies from "./ally/Allies.ts";
+import * as MachineJobs from "./jobs/MachineJobs.ts";
 import * as Learn from "./learn/Learn.ts";
 import * as ChiefCards from "./orchestration-v2/ChiefCards.ts";
 import * as AllyMail from "./ally/AllyMail.ts";
@@ -1094,6 +1095,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Allies.layer.pipe(Layer.provideMerge(AllyMail.layer)),
       ChiefCards.layer,
       Learn.layer.pipe(Layer.provide(ProcessRunner.layer)),
+      MachineJobs.layer,
     ),
   ),
   // Moving a thread to a linked environment, from Settings, menus and agents,

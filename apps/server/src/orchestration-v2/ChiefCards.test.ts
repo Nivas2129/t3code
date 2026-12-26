@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { cardFromReply, questionFromReply } from "./cardFromReply.ts";
+import { cardFromReply, questionFromReply, titleFromRequest } from "./cardFromReply.ts";
 import * as ChiefCards from "./ChiefCards.ts";
 
 const layerTest = ChiefCards.layerStore.pipe(
@@ -214,7 +214,7 @@ it.effect("keeps the newest word about a pull request", () =>
       { ...note, url: `${url}/files`, risk: "low", after: [`${url}1`], waitsFor: null },
     ]);
     assert.deepEqual((yield* cards.list).mergeNotes, [
-      { ...note, risk: "low", after: [`${url}1`], waitsFor: null },
+      { ...note, risk: "low", after: [`${url}1`], waitsFor: null, afterMerge: null },
     ]);
   }).pipe(Effect.provide(layerTest)),
 );
@@ -250,4 +250,29 @@ it("reads a card out of a reply", () => {
   const long = cardFromReply(`${"word ".repeat(40)}end. More.`);
   assert.equal(long?.title.endsWith("word…"), true);
   assert.equal(long?.line.startsWith("word word"), true);
+});
+
+it.effect("keeps what a merge leaves to do until the user has done it", () =>
+  Effect.gen(function* () {
+    const cards = yield* ChiefCards.ChiefCards;
+    const url = "https://github.com/a/b/pull/1";
+    const note = { url, gain: "Faster", risk: "low" as const, after: [], waitsFor: null };
+    const step = cards.list.pipe(Effect.map(({ mergeNotes }) => mergeNotes?.[0]?.afterMerge));
+    yield* cards.noteMerges([{ ...note, afterMerge: "Restart the worker" }]);
+    assert.equal(yield* step, "Restart the worker");
+    yield* cards.mergeStepDone({ url: `${url}/files` });
+    assert.isNull(yield* step);
+    // The lead says it once more, with a later change.
+    yield* cards.noteMerges([{ ...note, afterMerge: "Restart the worker" }]);
+    assert.isNull(yield* step);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it("names a request by what the user said", () => {
+  assert.equal(
+    titleFromRequest('The user says: "1878 is deployed now". So the earlier note is void.'),
+    "1878 is deployed now",
+  );
+  assert.equal(titleFromRequest("Fix the cart. It is wrong."), "Fix the cart. It is wrong");
+  assert.equal(titleFromRequest(""), "");
 });

@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   buildPendingUserInputAnswers,
@@ -7,6 +8,7 @@ import {
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import * as Option from "effect/Option";
 
+import { useChildThreadInputs } from "~/state/entities";
 import { threadEnvironment, useEnvironmentThread } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
@@ -15,8 +17,20 @@ import type { ReplyChip } from "./ReplyChips";
 
 const INLINE_OPTION_LIMIT = 4;
 
-/** What a thread waits for the user to decide, and how much of it a single line can answer. */
-export function useOpenQuestion(thread: EnvironmentThreadShell | undefined) {
+/**
+ * What a thread waits for the user to decide, and how much of it a single line can answer. A
+ * thread that is done itself can still wait on a question of a helper it started: `asker` is that
+ * helper then, and the answer goes to it.
+ */
+export function useOpenQuestion(waiter: EnvironmentThreadShell | undefined) {
+  const forHelper =
+    waiter?.pendingSubagentRequest === "user_input" &&
+    !waiter.hasPendingUserInput &&
+    !waiter.hasPendingApprovals;
+  const helper = useChildThreadInputs(
+    forHelper ? scopeThreadRef(waiter.environmentId, waiter.id) : null,
+  ).find((child) => child.hasPendingUserInput);
+  const thread = helper ?? waiter;
   const detail = Option.getOrNull(
     useEnvironmentThread(thread?.environmentId ?? null, thread?.id ?? null).data,
   );
@@ -58,6 +72,8 @@ export function useOpenQuestion(thread: EnvironmentThreadShell | undefined) {
     return result._tag === "Success";
   };
   return {
+    /** The helper that asks in this thread's place. */
+    helper,
     waiting,
     approval: requests?.approvals[0],
     text: question?.question ?? null,

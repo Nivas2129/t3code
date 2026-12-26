@@ -2106,6 +2106,8 @@ const OrchestrationV2TurnItemBaseFields = {
     }),
   ),
   toolNonExecutionKind: Schema.optional(Schema.String),
+  /** Set for a call reported as failed that only found nothing, said no, or was not allowed. */
+  quietOutcome: Schema.optional(Schema.Literals(["nothing", "no", "blocked"])),
   toolSurface: Schema.optional(ToolActivitySurface),
   toolIcon: Schema.optional(ToolActivityIcon),
   toolSource: Schema.optional(ToolActivitySource),

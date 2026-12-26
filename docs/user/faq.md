@@ -69,7 +69,7 @@ By default, T3 Code sends usage events with hashed IDs, provider and model names
 
 ## Worktrees are eating my disk. How do I clean them up?
 
-Enable automatic cleanup in **Settings → Worktrees → Cleanup**, or run **Delete now** in **Settings → Maintenance → Cleanup**. See [Storage cleanup](./project-settings.md#storage-cleanup).
+T3 Code removes them one day after their thread is settled. Change that in **Settings → Worktrees → Cleanup**, or run **Delete now** in **Settings → Maintenance → Cleanup**. See [Storage cleanup](./project-settings.md#storage-cleanup).
 
 ## Is there voice input?
 

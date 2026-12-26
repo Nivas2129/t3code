@@ -48,6 +48,8 @@ export const MergeNote = Schema.Struct({
   after: Schema.Array(PullRequestUrl).check(Schema.isMaxLength(10)),
   /** What is still missing, in words. Null when it can be merged. */
   waitsFor: Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(120))),
+  /** What the user has to do once it is merged, until they have. Absent from an older server. */
+  afterMerge: Schema.optional(Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(160)))),
 });
 export type MergeNote = typeof MergeNote.Type;
 
@@ -70,6 +72,10 @@ export const ChiefCardClearInput = Schema.Struct({
   merged: Schema.optional(Schema.Boolean),
 });
 export type ChiefCardClearInput = typeof ChiefCardClearInput.Type;
+
+/** The user has done what a merged pull request still needed from them. */
+export const MergeStepDoneInput = Schema.Struct({ url: PullRequestUrl });
+export type MergeStepDoneInput = typeof MergeStepDoneInput.Type;
 
 export class ChiefCardError extends Schema.TaggedError<ChiefCardError>()("ChiefCardError", {
   message: Schema.String,

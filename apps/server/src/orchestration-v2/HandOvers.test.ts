@@ -37,11 +37,20 @@ it.effect("reads from the messages between threads who took a request up", () =>
     yield* run("lead-1", "lead", 2, 5);
     yield* run("lead-2", "lead", 8, 10);
     yield* message("chief", "chief-1", 1, { text: "Fix it", createdBy: "user" });
-    yield* message("lead", "lead-1", 2, { senderThreadId: "chief" });
+    yield* message("lead", "lead-1", 2, {
+      senderThreadId: "chief",
+      text: "Fix the cart total. It is wrong with two coupons.",
+    });
     yield* message("lead", "lead-2", 8, {
       notification: { source: { kind: "system", launchedThreadId: "worker" } },
     });
-    yield* message("chief", "chief-2", 9, { senderThreadId: "lead" });
+    yield* message("chief", "chief-2", 9, { senderThreadId: "lead", text: "Fixed in 12 places." });
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_messages
+        (message_id, thread_id, run_id, role, streaming, created_at, updated_at, payload_json)
+      VALUES ('reply', 'chief', 'chief-2', 'assistant', 0, ${at(10)}, ${at(10)},
+        ${JSON.stringify({ text: "**The cart total is right again.** Two coupons now count once each, and a test keeps it so." })})
+    `;
     assert.deepEqual(
       (yield* readHandOvers).map((each) => ({ ...each })) as unknown,
       [
@@ -53,6 +62,12 @@ it.effect("reads from the messages between threads who took a request up", () =>
           workerIds: ["worker"],
           askedAt: at(2),
           reportedAt: at(9),
+          asked: "Fix the cart total",
+          result: {
+            title: "The cart total is right again",
+            line: "Two coupons now count once each, and a test keeps it so.",
+            runId: "chief-2",
+          },
         },
       ] as unknown,
     );

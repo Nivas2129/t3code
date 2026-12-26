@@ -33,10 +33,11 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isPlainShortcut } from "../inbox/inboxShortcuts";
 import { DayView } from "./DayView";
+import { JobBoard } from "./JobBoard";
 import { LiveTile } from "./LiveTile";
 
-/** Each tile follows its thread in full, so more than this would cost more than anyone can watch. */
-const TILE_LIMIT = 9;
+/** The number keys reach this many tiles. */
+const DIGITS = 9;
 
 /** Tiles that change places slide there. */
 function useSlide() {
@@ -63,7 +64,7 @@ function useSlide() {
 }
 
 /** Everyone at work at once: watch it happen, and steer any of them without leaving. */
-export function LivePage(props: { readonly view: "now" | "day" }) {
+export function LivePage(props: { readonly view: "jobs" | "watch" | "day" }) {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const gt = useGT();
   const now = useNowMinute();
@@ -76,12 +77,11 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const { replies } = useQuickReplies();
   const list = useSlide();
-  const all = resolveLiveWall(resolveCrewFloor(projects, threads, { now }), threads, {
+  const tiles = resolveLiveWall(resolveCrewFloor(projects, threads, { now }), threads, {
     since,
     putAway,
   });
-  const tiles = all.slice(0, TILE_LIMIT);
-  const working = all.filter(({ kind }) => kind === "working").length;
+  const working = tiles.filter(({ kind }) => kind === "working").length;
   const onKey = useStableCallback((event: KeyboardEvent) => {
     if (!isPlainShortcut(event) || !/^[1-9]$/.test(event.key)) return;
     const field =
@@ -134,11 +134,17 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
               value={[props.view]}
               onValueChange={([view]) => {
                 if (view !== undefined)
-                  void navigate({ to: "/live", search: view === "day" ? { view } : {} });
+                  void navigate({
+                    to: "/live",
+                    search: view === "day" || view === "watch" ? { view } : {},
+                  });
               }}
             >
-              <Toggle value="now">
-                <T context="what agents do at this moment">Now</T>
+              <Toggle value="jobs">
+                <T context="everything the user has going on">Jobs</T>
+              </Toggle>
+              <Toggle value="watch">
+                <T context="see agents work as it happens">Watch</T>
               </Toggle>
               <Toggle value="day">
                 <T context="what agents did on one day">Day</T>
@@ -146,9 +152,11 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
             </ToggleGroup>
           </div>
         </WorkspacePageHeader>
-        {props.view === "day" ? (
-          primaryEnvironmentId === null ? null : (
+        {props.view === "day" || props.view === "jobs" ? (
+          primaryEnvironmentId === null ? null : props.view === "day" ? (
             <DayView environmentId={primaryEnvironmentId} />
+          ) : (
+            <JobBoard environmentId={primaryEnvironmentId} />
           )
         ) : tiles.length === 0 ? (
           <Empty>
@@ -168,7 +176,10 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
             </Button>
           </Empty>
         ) : (
-          <div className="flex min-h-0 flex-1 scrollbar-gutter-both flex-col overflow-y-auto px-4 pt-2 pb-4">
+          <div
+            data-live-scroll
+            className="flex min-h-0 flex-1 scrollbar-gutter-both flex-col overflow-y-auto px-4 pt-2 pb-4"
+          >
             <ul
               ref={list}
               aria-label={gt`Agents at work`}
@@ -180,7 +191,7 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
                 <LiveTile
                   key={tile.thread.id}
                   tile={tile}
-                  digit={index + 1}
+                  digit={index < DIGITS ? index + 1 : null}
                   replies={replies}
                   onPutAway={() => {
                     const { thread } = tile;
@@ -193,13 +204,6 @@ export function LivePage(props: { readonly view: "now" | "day" }) {
                 />
               ))}
             </ul>
-            {all.length > tiles.length ? (
-              <p className="pt-3 text-center text-xs text-muted-foreground">
-                <T>
-                  <Var>{all.length - tiles.length}</Var> more at work
-                </T>
-              </p>
-            ) : null}
           </div>
         )}
       </div>

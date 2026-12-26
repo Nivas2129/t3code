@@ -1,7 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { HandOver } from "@t3tools/contracts/handOver";
 
 import {
   followHandOvers,
@@ -9,9 +10,15 @@ import {
   type StaffMessage,
   type StaffRun,
 } from "./followHandOvers.ts";
+import { cardFromReply, titleFromRequest } from "./cardFromReply.ts";
 
 /** Further back, a reply shows without what became of it. */
 const DAYS_BACK = 3;
+
+/** As much of a message as its first lines need. */
+const OPENING_LENGTH = 1_200;
+/** Shorter, a chief only says that it has heard. */
+const TELLS_SOMETHING = 60;
 
 /** Reads as text: parsing every message of these days takes many times longer. */
 const FROM_A_THREAD = `role = 'user' AND (instr(payload_json, '"senderThreadId"') > 0
@@ -39,9 +46,10 @@ export const readHandOvers = Effect.gen(function* () {
   if (chiefIds.size === 0) return [];
   const staffIds = new Set(staff.map(({ id }) => id));
   const ids = [...staffIds];
-  const messages = yield* sql<StaffMessage>`
-    SELECT "threadId", "runId", "fromId", "at" FROM (
+  const messages = yield* sql<StaffMessage & { readonly text: string | null }>`
+    SELECT "threadId", "runId", "fromId", "at", "text" FROM (
       SELECT thread_id AS "threadId", run_id AS "runId", created_at AS "at",
+        substr(json_extract(payload_json, '$.text'), 1, ${OPENING_LENGTH}) AS "text",
         COALESCE(
           json_extract(payload_json, '$.senderThreadId'),
           json_extract(payload_json, '$.notification.source.launchedThreadId')
@@ -70,5 +78,42 @@ export const readHandOvers = Effect.gen(function* () {
     WHERE ${sql.in("byId", ids)}
     ORDER BY "at"
   `;
-  return followHandOvers({ chiefIds, staffIds, messages, runs, launches });
+  const requests = followHandOvers({ chiefIds, staffIds, messages, runs, launches });
+
+  const wordsOf = new Map(
+    messages.map((each) => [`${each.threadId}:${each.fromId}:${each.at}`, each]),
+  );
+  const heardOf = requests.map(({ chiefId, staffId, reportedAt }) =>
+    wordsOf.get(`${chiefId}:${staffId}:${reportedAt}`),
+  );
+  const heardIn = [...new Set(heardOf.flatMap((heard) => heard?.runId ?? []))];
+  const replies =
+    heardIn.length === 0
+      ? []
+      : yield* sql<{ readonly runId: RunId; readonly text: string }>`
+          SELECT run_id AS "runId",
+            substr(json_extract(payload_json, '$.text'), 1, ${OPENING_LENGTH}) AS "text"
+          FROM orchestration_v2_projection_messages
+          WHERE ${sql.in("run_id", heardIn)} AND role = 'assistant'
+            AND trim(json_extract(payload_json, '$.text')) <> ''
+          ORDER BY created_at
+        `;
+  // The last words of a run are its answer.
+  const replyOf = new Map(replies.map(({ runId, text }) => [runId, text]));
+  return requests.map((request, index): HandOver => {
+    const asked = wordsOf.get(`${request.staffId}:${request.chiefId}:${request.askedAt}`)?.text;
+    const heard = heardOf[index];
+    const reply = heard?.runId == null ? undefined : replyOf.get(heard.runId);
+    const result =
+      (reply !== undefined && reply.length > TELLS_SOMETHING ? cardFromReply(reply) : null) ??
+      cardFromReply(heard?.text ?? "");
+    return {
+      ...request,
+      asked: titleFromRequest(asked ?? ""),
+      result:
+        result === null
+          ? null
+          : { ...result, runId: reply === undefined ? null : (heard?.runId ?? null) },
+    };
+  });
 }).pipe(Effect.withSpan("HandOvers.read"));

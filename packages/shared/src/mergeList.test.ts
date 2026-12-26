@@ -8,6 +8,7 @@ import {
   type MergeThread,
   pullRequestPage,
   resolveMergeList,
+  resolveMergeSteps,
 } from "./mergeList.ts";
 
 const NOW = Date.parse("2026-04-10T12:00:00.000Z");
@@ -150,4 +151,19 @@ it("holds a lead back only when many wait in its project", () => {
 it("names a pull request by its page", () => {
   for (const each of [url(1), `${url(1)}/files#diff`, "https://GitHub.com/Acme/shop/pull/1/?w=1"])
     expect(pullRequestPage(each)).toBe(url(1));
+});
+
+it("lists what a merge leaves to do only once it is merged", () => {
+  const notes = [
+    note(1, { afterMerge: "Restart the worker" }),
+    note(2, { afterMerge: "Deploy" }),
+    note(3, { afterMerge: null }),
+  ];
+  const threads = [
+    thread("a", link(1, { state: "merged" }), link(2)),
+    thread("b", link(1, { state: "merged" }), link(3, { state: "merged" })),
+  ];
+  expect(resolveMergeSteps(threads, notes).map(({ number, step }) => [number, step])).toEqual([
+    [1, "Restart the worker"],
+  ]);
 });

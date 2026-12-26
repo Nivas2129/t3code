@@ -187,7 +187,7 @@ function Cost(props: {
   );
 }
 
-function Stop(props: {
+export function Stop(props: {
   readonly name: string;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
 }) {

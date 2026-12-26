@@ -16,5 +16,18 @@ export const HandOver = Schema.Struct({
   askedAt: Schema.String,
   /** When the chief last heard back about it. */
   reportedAt: Schema.NullOr(Schema.String),
+  /** How the request opens. Absent from an older server, like what follows. */
+  asked: Schema.optional(Schema.String),
+  /** What the chief last heard about it, in short. Null while it has heard nothing. */
+  result: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        title: Schema.String,
+        line: Schema.String,
+        /** The chief's run that tells it in full. Null when the chief wrote nothing about it. */
+        runId: Schema.NullOr(RunId),
+      }),
+    ),
+  ),
 });
 export type HandOver = typeof HandOver.Type;

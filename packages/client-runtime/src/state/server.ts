@@ -1763,6 +1763,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:chief-cards:live",
       tag: WS_METHODS.chiefCardsSubscribe,
     }),
+    machineJobsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:machine-jobs:live",
+      tag: WS_METHODS.machineJobsSubscribe,
+    }),
     learnLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:learn:live",
       tag: WS_METHODS.learnSubscribe,
@@ -2131,6 +2135,10 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    actOnMachineJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:machine-jobs:act",
+      tag: WS_METHODS.machineJobsAct,
+    }),
     learnStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:learn:start",
       tag: WS_METHODS.learnStart,
@@ -2158,6 +2166,12 @@ export function createServerEnvironmentAtoms<R, E>(
     clearChiefCard: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:chief-cards:clear",
       tag: WS_METHODS.chiefCardsClear,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    mergeStepDone: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:chief-cards:merge-step-done",
+      tag: WS_METHODS.chiefCardsMergeStepDone,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),

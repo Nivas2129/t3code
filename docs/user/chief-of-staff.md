@@ -76,11 +76,31 @@ Remove one the same way: its chat is archived and its projects go back to the fi
 
 - **Overview** shows who needs you, who is working and what finished. Choose a character to hear its result and tell it what's next.
 - **Inbox** goes through what needs an answer, one at a time.
-- **Live** puts running threads side by side, with a reply field under each. **Day** shows the same work on a time line, with the time threads waited for you.
+- **Live** has everything you have going on. **Jobs** is the page to start with, see [Jobs](#jobs). **Watch** puts every running thread side by side, with a reply field under each. Scroll for the rest; the number keys reach the first nine. **Day** shows the same work on a time line, with the time threads waited for you.
+
+## Jobs
+
+**Jobs**, the first page of **Live**, answers what is going on in one look.
+
+- **Yours** is what only you can move on: questions, things to do, pull requests ready to merge, and what a merge left you to do, such as a deploy or a restart. **Done** ticks one off. The leads write those steps with the pull request, and the merge list shows them before you merge.
+- **Under way** has a line for each job. Its light began when you asked and ends now, so the ones that take long stand out. Below the title is what the agent does at the moment, or what it waits for. A request whose lead is still busy with another has no light yet.
+- **Finished** keeps the results of the last three days, in the chief's words. Choose one to read it in full, or find one by a word in it.
+
+### Builds and tests take turns
+
+Agents of different projects used to start their builds and test suites all at once and slow each other down. Now they put heavy commands in one line for the whole computer. The next one starts when there is a place and enough processor, memory and disk for it, and the page says what it waits for. When the computer stays busy with other things, one job still goes ahead after five minutes.
+
+Point at a job for **Next**, **Start now** and **Stop**. **Hold new ones** lets the running ones finish and starts nothing else until you let them. You can also ask the chief. How many run at once, and whether they take turns at all, is under **Settings → Threads → Builds and tests**.
+
+What you start yourself in a terminal doesn't wait. This is not available on Windows yet.
+
+## When an account runs out
+
+If you have two accounts with the same provider, choose under **Settings → Threads → Backup account** where work goes on when one runs out. Threads that stopped at the limit continue by themselves, and return the same way when the other one runs out. Without a backup, the card of a stopped thread offers **Switch to** the other account, once or always.
 
 ## After work
 
-Choose the flag next to a project's name to say how far its lead goes when a thread finishes: report, commit, push, or open a pull request, with or without a review by a second worker first. **Pull requests go into** names the branch, if it isn't the default one; your first merge from a card fills it in. **Do this in every project** copies the rule. What you ask for in a message wins over the rule. A lead never merges, force-pushes or pushes to the default branch unless you ask.
+Choose the flag next to a project's name to say how far its lead goes when a thread finishes: report, commit, push, or open a pull request, with or without a review by a second worker first. A review goes three rounds at most, even if you asked to go on until nothing is found: after that only something serious, such as wrong results or lost data, gets another, and you get the rest as a list. **Pull requests go into** names the branch, if it isn't the default one; your first merge from a card fills it in. **Do this in every project** copies the rule. What you ask for in a message wins over the rule. A lead never merges, force-pushes or pushes to the default branch unless you ask.
 
 ## Bring in another T3 Code
 

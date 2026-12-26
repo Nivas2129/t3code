@@ -19,6 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as Allies from "../ally/Allies.ts";
+import * as MachineJobs from "../jobs/MachineJobs.ts";
 import * as Learn from "../learn/Learn.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -332,7 +333,7 @@ const layerPeersAndHandoff = Layer.mergeAll(
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
-  Layer.provide(Learn.layer),
+  Layer.provide(Layer.merge(Learn.layer, MachineJobs.layer)),
   Layer.provide(layerPeersAndHandoff),
 );
 

@@ -37,18 +37,30 @@ export interface Launched {
 const noticeKey = (launched: Launched, environmentId: EnvironmentId | undefined) =>
   `${environmentId ?? "here"}:${launched.threadId}:${launched.runId}`;
 
+/** A run that stopped at its account's limit goes on with the backup account within this time. */
+const TAKE_UP_WAIT = "5 seconds";
+
 /** How the run and the work it delegated ended, or undefined after a week. */
 export const awaitLaunch = Effect.fn("LaunchNotice.await")(function* (launched: Launched) {
   const threads = yield* ThreadManagementService.ThreadManagementService;
-  const result = yield* threads.waitForThread({
-    threadId: launched.threadId,
-    runId: launched.runId,
-    projectId: launched.projectId,
-    timeoutMs: NOTICE_WAIT_MS,
-    untilDelegatedWorkSettled: true,
-  });
-  const run = result.timedOut ? undefined : (result.resultRun ?? result.run);
-  return run == null ? undefined : runOutcome(run);
+  let runId = launched.runId;
+  while (true) {
+    const result = yield* threads.waitForThread({
+      threadId: launched.threadId,
+      runId,
+      projectId: launched.projectId,
+      timeoutMs: NOTICE_WAIT_MS,
+      untilDelegatedWorkSettled: true,
+    });
+    const run = result.timedOut ? undefined : (result.resultRun ?? result.run);
+    if (run?.status !== "failed") return run == null ? undefined : runOutcome(run);
+    const shell = yield* threads.getThreadShell(launched.threadId);
+    if (shell?.lastErrorClass === "usage_limit") yield* Effect.sleep(TAKE_UP_WAIT);
+    const { runs } = yield* threads.getThreadRecords(launched.threadId, ["runs"]);
+    const next = runs.find(({ manualContinuationOfRunId }) => manualContinuationOfRunId === run.id);
+    if (next === undefined) return runOutcome(run);
+    runId = next.id;
+  }
 });
 
 /** Whether the user stopped the whole request a run was for. Nobody has to hear about it then. */

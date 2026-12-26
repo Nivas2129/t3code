@@ -122,6 +122,48 @@ export function resolveMergeList(
   );
 }
 
+export interface MergeStep {
+  readonly url: string;
+  readonly number: number;
+  readonly gain: string;
+  readonly step: string;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId;
+}
+
+/** What merged pull requests still need from the user, such as a deploy. */
+export function resolveMergeSteps(
+  threads: ReadonlyArray<Omit<MergeThread, "working">>,
+  notes: ReadonlyArray<MergeNote>,
+): ReadonlyArray<MergeStep> {
+  const open = new Map(
+    notes.flatMap((note) =>
+      note.afterMerge == null
+        ? []
+        : [[pullRequestPage(note.url), { ...note, step: note.afterMerge }] as const],
+    ),
+  );
+  const steps = new Map<string, MergeStep>();
+  if (open.size > 0)
+    for (const { id, projectId, pullRequests } of threads)
+      for (const { url, number, snapshot, reviewTarget } of visibleThreadPullRequests(
+        pullRequests ?? [],
+      )) {
+        const page = pullRequestPage(url);
+        const note = open.get(page);
+        if (note !== undefined && snapshot?.state === "merged" && reviewTarget !== true)
+          steps.set(page, {
+            url,
+            number,
+            gain: note.gain,
+            step: note.step,
+            threadId: id,
+            projectId,
+          });
+      }
+  return [...steps.values()];
+}
+
 /** From here on, one more pull request hides the others instead of helping. */
 const MANY_WAITING = 10;
 

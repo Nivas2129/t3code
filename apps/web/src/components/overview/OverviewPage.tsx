@@ -322,7 +322,7 @@ export function OverviewPage() {
                     <Button
                       size="xs"
                       variant="ghost-muted"
-                      onClick={() => void navigate({ to: "/live" })}
+                      onClick={() => void navigate({ to: "/live", search: { view: "watch" } })}
                     >
                       <LayoutGridIcon />
                       <T>Watch live</T>

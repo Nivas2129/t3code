@@ -1,6 +1,7 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { quietOutcome } from "@t3tools/shared/quietOutcome";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
@@ -18,6 +19,7 @@ const MAX_STORED_TEXT_LENGTH = 128 * 1024;
 const MAX_EXPIRED_INPUT_LENGTH = 4 * 1024;
 const REMOVED_MARKER_LENGTH = 64;
 const MAX_DEPTH = 32;
+const MISSING_FILE = /^(?:Error: )?(?:<\w+>)?File does not exist/;
 
 /** Keeps both ends: a command's verdict is last. The result fits `max`, so capping twice is a no-op. */
 function keepEnds(text: string, max: number): string {
@@ -67,11 +69,40 @@ export function capToolItemForStorage(item: OrchestrationV2TurnItem): Orchestrat
   }
 }
 
+/** The words of a result, whether plain, in text blocks or wrapped with its content. */
+function resultText(output: unknown): string {
+  if (typeof output === "string") return output;
+  if (Array.isArray(output)) return output.map(resultText).join("\n");
+  if (!Predicate.isObject(output)) return "";
+  return resultText(output.text ?? output.content ?? output.result);
+}
+
+/** Marks `kept`, which may lack the output, when `item` was reported as failed without a fault. */
+export function withQuietOutcome<T extends OrchestrationV2TurnItem>(
+  item: OrchestrationV2TurnItem,
+  kept: T,
+): T {
+  if (item.quietOutcome !== undefined) return kept;
+  if (item.type !== "command_execution" && item.type !== "dynamic_tool") return kept;
+  if (
+    item.status !== "failed" &&
+    !(item.type === "command_execution" && item.status === "completed" && item.exitCode === 1)
+  )
+    return kept;
+  const output = resultText(item.output);
+  const quiet =
+    item.type === "command_execution"
+      ? quietOutcome({ command: item.input, exitCode: item.exitCode, output })
+      : (quietOutcome({ output }) ??
+        (item.toolName === "Read" && MISSING_FILE.test(output) ? "nothing" : null));
+  return quiet === null ? kept : { ...kept, quietOutcome: quiet };
+}
+
 /** What a tool call keeps once its thread compacted past it: the call, and how the call ended. */
 export function expireToolItemOutput(item: ToolItem): ToolItem {
   if (item.type === "command_execution") {
     const limited = limitCommandOutput(item);
-    return {
+    return withQuietOutcome(item, {
       ...item,
       ...(limited.type === "command_execution" && limited.output !== undefined
         ? { output: limited.output }
@@ -80,15 +111,15 @@ export function expireToolItemOutput(item: ToolItem): ToolItem {
       ...(item.exitCode === undefined && commandIndicatesFailure(item)
         ? { outputIndicatesFailure: true }
         : {}),
-    };
+    });
   }
   const { output: _output, ...call } = item;
   // Timeline summaries and links read this form.
   const output = compactDynamicToolOutput(item.output, item.toolName);
-  return {
+  return withQuietOutcome(item, {
     ...call,
     input: capStrings(item.input, MAX_EXPIRED_INPUT_LENGTH),
     ...(output === undefined ? {} : { output }),
     outputExpired: true,
-  };
+  });
 }

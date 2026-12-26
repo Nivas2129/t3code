@@ -740,6 +740,7 @@ export function applyServerSettingsPatch(
       ? { mcpServers: mergeSettingsEntries(current.mcpServers, mcpServersPatch) }
       : {}),
     // Each rule is replaced whole: deepMerge would keep a branch the user cleared.
+    ...(patch.backupAccounts !== undefined ? { backupAccounts: patch.backupAccounts } : {}),
     ...(patch.projectAfterWork !== undefined
       ? { projectAfterWork: { ...current.projectAfterWork, ...patch.projectAfterWork } }
       : {}),

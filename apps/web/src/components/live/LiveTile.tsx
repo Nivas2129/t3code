@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { part, plural, T, useGT } from "gt-react";
 import { ArrowUpIcon, CheckIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { AgentElapsed } from "~/components/chat/AgentElapsed";
 import { ChildApproval } from "~/components/chat/ChildThreadApprovals";
@@ -29,6 +29,24 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { LiveTail } from "./LiveTail";
 
+/** Whether an element is on screen or about to be, inside the page that scrolls it. */
+function useNearby(initially: boolean) {
+  const ref = useRef<HTMLLIElement>(null);
+  const [nearby, setNearby] = useState(initially);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- IntersectionObserver on the tile
+  useEffect(() => {
+    const tile = ref.current;
+    if (!tile) return;
+    const observer = new IntersectionObserver(
+      (entries) => setNearby(entries.at(-1)?.isIntersecting === true),
+      { root: tile.closest("[data-live-scroll]"), rootMargin: "50% 0px" },
+    );
+    observer.observe(tile);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, nearby] as const;
+}
+
 /** One thread at work: what it does right now, where it is in its plan, and a line to it. */
 export function LiveTile(props: {
   readonly tile: Tile;
@@ -44,11 +62,16 @@ export function LiveTile(props: {
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const member = useThreadCrew(threadRef);
   const project = useProject({ environmentId: thread.environmentId, projectId: thread.projectId });
-  const detail = Option.getOrNull(useEnvironmentThread(thread.environmentId, thread.id).data);
-  const question = useOpenQuestion(thread);
+  const [words, setWords] = useState("");
+  const [tileRef, nearby] = useNearby(props.digit !== null);
+  // Following a thread in full is costly, so only what can be seen, or is being written to, does.
+  const follow = nearby || words !== "";
+  const detail = Option.getOrNull(
+    useEnvironmentThread(thread.environmentId, follow ? thread.id : null).data,
+  );
+  const question = useOpenQuestion(follow ? thread : undefined);
   const send = useSendThreadMessage();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
-  const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
   const steps = findLatestTaskList(detail)?.steps ?? [];
   const helpers = kind === "working" ? (thread.runningSubagentCount ?? 0) : 0;
@@ -86,6 +109,7 @@ export function LiveTile(props: {
   const elsewhere = question.waiting && !question.takesWords;
   return (
     <li
+      ref={tileRef}
       data-live-tile={thread.id}
       className="relative flex min-h-0 min-w-0 flex-col pt-12 contain-size motion-safe:animate-step-in"
     >

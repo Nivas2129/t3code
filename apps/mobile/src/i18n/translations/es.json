@@ -4242,6 +4242,8 @@
   "16c02d4e869171fd": "Contexto compactado",
   "5ef0f0c490befdec": ["Rechazado · ", ["label"]],
   "dd7a0e610bf902ea": ["Detenido · ", ["label"]],
+  "15ab263725a43840": ["Bloqueado · ", ["label"]],
+  "a6602278a97f816d": ["Sin resultados · ", ["label"]],
   "9853fc48123a72bc": ["Error · ", ["label"]],
   "72161971be7a78f6": "Ejecutando comando",
   "0ab0a23e9ef2d537": "Comando fallido",

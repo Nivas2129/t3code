@@ -533,6 +533,7 @@ import {
   ChiefCardError,
   ChiefCardList,
   ChiefCardListInput,
+  MergeStepDoneInput,
 } from "./chiefCard.ts";
 import {
   LearnAnswerInput,
@@ -548,6 +549,7 @@ import {
   LearnStartResult,
   LearnState,
 } from "./learn.ts";
+import { MachineJobActInput, MachineJobError, MachineJobs } from "./machineJobs.ts";
 import {
   SecretRequestAnswerInput,
   SecretRequestError,
@@ -779,6 +781,7 @@ export const WS_METHODS = {
   alliesRemove: "allies.remove",
   chiefCardsSubscribe: "chiefCards.subscribe",
   chiefCardsClear: "chiefCards.clear",
+  chiefCardsMergeStepDone: "chiefCards.mergeStepDone",
   learnSubscribe: "learn.subscribe",
   learnSubscribeBoard: "learn.subscribeBoard",
   learnStart: "learn.start",
@@ -787,6 +790,8 @@ export const WS_METHODS = {
   learnRecall: "learn.recall",
   learnNote: "learn.note",
   learnResearch: "learn.research",
+  machineJobsSubscribe: "machineJobs.subscribe",
+  machineJobsAct: "machineJobs.act",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2874,6 +2879,25 @@ const WsChiefCardsClearRpc = Rpc.make(WS_METHODS.chiefCardsClear, {
   error: Schema.Union([ChiefCardError, EnvironmentAuthorizationError]),
 });
 
+const WsChiefCardsMergeStepDoneRpc = Rpc.make(WS_METHODS.chiefCardsMergeStepDone, {
+  payload: MergeStepDoneInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([ChiefCardError, EnvironmentAuthorizationError]),
+});
+
+const WsMachineJobsSubscribeRpc = Rpc.make(WS_METHODS.machineJobsSubscribe, {
+  payload: Schema.Struct({}),
+  success: MachineJobs,
+  error: Schema.Union([MachineJobError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsMachineJobsActRpc = Rpc.make(WS_METHODS.machineJobsAct, {
+  payload: MachineJobActInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([MachineJobError, EnvironmentAuthorizationError]),
+});
+
 const WsLearnSubscribeRpc = Rpc.make(WS_METHODS.learnSubscribe, {
   payload: Schema.Struct({}),
   success: LearnState,
@@ -3113,6 +3137,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsAlliesRemoveRpc,
   WsChiefCardsSubscribeRpc,
   WsChiefCardsClearRpc,
+  WsChiefCardsMergeStepDoneRpc,
+  WsMachineJobsSubscribeRpc,
+  WsMachineJobsActRpc,
   WsLearnSubscribeRpc,
   WsLearnSubscribeBoardRpc,
   WsLearnStartRpc,

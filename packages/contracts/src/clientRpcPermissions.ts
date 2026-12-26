@@ -97,6 +97,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.alliesDecide]: AuthOrchestrationOperateScope,
   [WS_METHODS.alliesRemove]: AuthOrchestrationOperateScope,
   [WS_METHODS.chiefCardsClear]: AuthOrchestrationOperateScope,
+  [WS_METHODS.chiefCardsMergeStepDone]: AuthOrchestrationOperateScope,
+  [WS_METHODS.machineJobsAct]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnRun]: AuthOrchestrationOperateScope,

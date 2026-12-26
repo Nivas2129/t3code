@@ -71,7 +71,11 @@ export function LiveTail(props: {
   // A result is read from its start, not from where the work ended.
   if (result !== undefined)
     return (
-      <div className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2 motion-safe:animate-step-in">
+      // The wheel moves the page past every tile; one the user clicks into scrolls by itself.
+      <div
+        tabIndex={0}
+        className="-me-2 min-h-0 flex-1 overflow-hidden rounded-sm mask-b-from-85% pe-2 outline-none focus-within:overflow-y-auto focus-within:mask-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-safe:animate-step-in"
+      >
         <PersonWords text={result.text} />
       </div>
     );

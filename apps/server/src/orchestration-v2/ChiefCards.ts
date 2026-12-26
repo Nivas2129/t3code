@@ -4,6 +4,7 @@ import {
   ChiefCardError,
   type ChiefCardList,
   type MergeNote,
+  type MergeStepDoneInput,
 } from "@t3tools/contracts/chiefCard";
 import type { HandOver } from "@t3tools/contracts/handOver";
 import { MessageId, ProjectId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -55,6 +56,8 @@ export class ChiefCards extends Context.Service<
     }) => Effect.Effect<void, ChiefCardError>;
     /** What the staff says about pull requests, each in place of what it said before. */
     readonly noteMerges: (notes: ReadonlyArray<MergeNote>) => Effect.Effect<void, ChiefCardError>;
+    /** The user has done what a merge left them to do. It stays done, whatever is said later. */
+    readonly mergeStepDone: (input: MergeStepDoneInput) => Effect.Effect<void, ChiefCardError>;
     /** A chief or a lead took a step, so what was passed on may stand differently. */
     readonly moved: Effect.Effect<void>;
   }
@@ -117,9 +120,16 @@ const make = Effect.gen(function* () {
       risk TEXT NOT NULL,
       after_urls TEXT NOT NULL,
       waits_for TEXT,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      after_merge TEXT,
+      after_merge_done INTEGER NOT NULL DEFAULT 0
     )
   `;
+  const noteColumns = yield* sql<{ readonly name: string }>`PRAGMA table_info(chief_merge_notes)`;
+  if (!noteColumns.some(({ name }) => name === "after_merge")) {
+    yield* sql`ALTER TABLE chief_merge_notes ADD COLUMN after_merge TEXT`;
+    yield* sql`ALTER TABLE chief_merge_notes ADD COLUMN after_merge_done INTEGER NOT NULL DEFAULT 0`;
+  }
   yield* indexHandOvers.pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
   const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
@@ -142,7 +152,9 @@ const make = Effect.gen(function* () {
     ),
   );
   const readMergeNotes = sql<Omit<MergeNote, "after"> & { readonly after: string }>`
-    SELECT url, gain, risk, after_urls AS "after", waits_for AS "waitsFor" FROM chief_merge_notes
+    SELECT url, gain, risk, after_urls AS "after", waits_for AS "waitsFor",
+      CASE WHEN after_merge_done = 0 THEN after_merge END AS "afterMerge"
+    FROM chief_merge_notes
   `.pipe(
     Effect.map((rows) =>
       rows.map((row): MergeNote => ({ ...row, after: decodeReplies(row.after) })),
@@ -195,20 +207,30 @@ const make = Effect.gen(function* () {
     function* (notes) {
       const at = yield* DateTime.now;
       const old = DateTime.formatIso(DateTime.subtract(at, { days: MERGE_NOTE_DAYS }));
-      for (const { url, gain, risk, after, waitsFor } of notes)
+      for (const { url, gain, risk, after, waitsFor, afterMerge } of notes)
         yield* sql`
-          INSERT INTO chief_merge_notes (page, url, gain, risk, after_urls, waits_for, updated_at)
+          INSERT INTO chief_merge_notes (page, url, gain, risk, after_urls, waits_for, after_merge,
+            updated_at)
           VALUES (${pullRequestPage(url)}, ${url}, ${gain}, ${risk}, ${encodeReplies(after)},
-            ${waitsFor}, ${DateTime.formatIso(at)})
+            ${waitsFor}, ${afterMerge ?? null}, ${DateTime.formatIso(at)})
           ON CONFLICT (page) DO UPDATE SET gain = excluded.gain, risk = excluded.risk,
             after_urls = excluded.after_urls, waits_for = excluded.waits_for,
-            updated_at = excluded.updated_at
+            after_merge = excluded.after_merge, updated_at = excluded.updated_at
         `;
       yield* sql`DELETE FROM chief_merge_notes WHERE updated_at < ${old}`;
       yield* changed;
     },
     Effect.mapError(storageError),
   );
+
+  const mergeStepDone: ChiefCards["Service"]["mergeStepDone"] = Effect.fn(
+    "ChiefCards.mergeStepDone",
+  )(function* ({ url }) {
+    yield* sql`
+      UPDATE chief_merge_notes SET after_merge_done = 1 WHERE page = ${pullRequestPage(url)}
+    `;
+    yield* changed;
+  }, Effect.mapError(storageError));
 
   const settle: ChiefCards["Service"]["settle"] = Effect.fn("ChiefCards.settle")(function* (input) {
     spoken.add(input.runId);
@@ -359,6 +381,7 @@ const make = Effect.gen(function* () {
     clear,
     finish,
     noteMerges,
+    mergeStepDone,
     moved,
   });
 });

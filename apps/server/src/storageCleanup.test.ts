@@ -2153,6 +2153,7 @@ describe("subagent worktree ownership", () => {
           worktreeOnMerge: true,
           worktreeOnDelete: true,
           worktreeAfterDays: 30,
+          worktreeSettledAfterDays: null,
         });
         const { repo, worktree, command, fs } = fixture;
         const remote = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remote-" });
@@ -3282,6 +3283,7 @@ describe("storage cleanup reports and local file policies", () => {
         const fixture = yield* cleanupFixture({
           ...DEFAULT_SERVER_SETTINGS.storageCleanup,
           worktreeAfterDays: days,
+          worktreeSettledAfterDays: null,
           worktreeOnDelete: true,
         });
         fixture.setThreads([

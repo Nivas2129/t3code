@@ -13,6 +13,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { StaffInboxEntry, StaffInboxReason } from "@t3tools/client-runtime/state/staff-inbox";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
@@ -20,6 +21,7 @@ import {
   derivePendingThreadRequests,
   type ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ClockIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import * as Option from "effect/Option";
@@ -28,6 +30,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ChildApproval, ChildThreadApprovals } from "~/components/chat/ChildThreadApprovals";
 import { CrewFace } from "~/components/overview/CrewSprite";
+import { ReplyChips } from "~/components/overview/ReplyChips";
+import { useOpenQuestion } from "~/components/overview/useOpenQuestion";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSnoozePresets, type SnoozePreset } from "~/components/Sidebar.snooze";
 import { Badge } from "~/components/ui/badge";
@@ -46,6 +50,7 @@ import { useMarkThreadVisited, useThreadActions } from "~/hooks/useThreadActions
 import { threadEnvironment, useEnvironmentThread } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { textDirection } from "~/textDirection";
+import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { RECOMMENDED } from "./inboxQuestion";
 import { isPlainShortcut } from "./inboxShortcuts";
@@ -176,6 +181,40 @@ function LaterMenu(props: { readonly entry: StaffInboxEntry; readonly now: strin
   );
 }
 
+/** What a helper asks that this thread started: the thread itself has nothing to answer. */
+function HelperQuestion(props: { readonly thread: EnvironmentThreadShell }) {
+  const navigate = useNavigate();
+  const question = useOpenQuestion(props.thread);
+  const { helper, text, options } = question;
+  if (helper === undefined || text === null) return null;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-sm font-medium wrap-anywhere" dir={textDirection(text)}>
+        {text}
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ReplyChips
+          replies={options}
+          threadTitle={helper.title}
+          onSend={(value) => void question.answer(value, "option")}
+        />
+        <Button
+          size="sm-pill"
+          variant="outline"
+          onClick={() =>
+            void navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(scopeThreadRef(helper.environmentId, helper.id)),
+            })
+          }
+        >
+          <T context="verb, reply to an agent's question">Answer</T>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** One thing that waits on the user, answerable without opening its thread. */
 export function InboxCard(props: {
   readonly entry: StaffInboxEntry;
@@ -303,6 +342,8 @@ export function InboxCard(props: {
     ));
   else if (thread.pendingSubagentRequest === "approval")
     body = <ChildThreadApprovals threadRef={threadRef} onOpenThread={props.onOpen} />;
+  else if (thread.pendingSubagentRequest === "user_input")
+    body = <HelperQuestion thread={thread} />;
   else if (takesNote)
     body = (
       <>

@@ -357,6 +357,8 @@ export function workEntryCommandDescription(entry: WorkLogPresentationEntry, res
   if (status === "declined") return resolve(msg`Declined · ${{ label }}`);
   if (status === "stopped") return resolve(msg`Stopped · ${{ label }}`);
   if (status === "inProgress") return resolve(msg`Running · ${{ label }}`);
+  if (item.quietOutcome === "blocked") return resolve(msg`Blocked · ${{ label }}`);
+  if (item.quietOutcome === "nothing") return resolve(msg`Found nothing · ${{ label }}`);
   if (workEntryDisplayIndicatesToolFailure(entry)) return resolve(msg`Failed · ${{ label }}`);
   return label;
 }
@@ -447,6 +449,7 @@ function workEntryIndicatesToolFailureFromOutput(
   entry: WorkLogPresentationEntry,
   includeCommand: boolean,
 ): boolean {
+  if (entry.structuredPayload?.quietOutcome !== undefined) return false;
   if (
     entry.tone === "error" ||
     entry.toolLifecycleStatus === "failed" ||

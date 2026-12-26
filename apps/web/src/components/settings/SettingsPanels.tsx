@@ -74,6 +74,7 @@ import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
+import { BackupAccountRow, MachineJobRows } from "./WorkloadSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
@@ -2298,7 +2299,14 @@ export function ThreadsSettingsPanel() {
             />
           }
         />
+        {isProjectScope ? null : <BackupAccountRow />}
       </SettingsSection>
+
+      {isProjectScope ? null : (
+        <SettingsSection id="builds-and-tests" title={gt`Builds and tests`}>
+          <MachineJobRows />
+        </SettingsSection>
+      )}
 
       {hasServerTargets ? (
         <SettingsSection id="auto-settle" title={gt`Auto-settle`}>

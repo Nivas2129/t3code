@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 
 import * as Allies from "../../../ally/Allies.ts";
+import * as MachineJobs from "../../../jobs/MachineJobs.ts";
 import * as ChiefCards from "../../../orchestration-v2/ChiefCards.ts";
 import { readmeAbout, staffOverview } from "../../../orchestration-v2/StaffOverview.ts";
 import { pullRequestBaseWords } from "../../../orchestration-v2/afterWork.ts";
@@ -197,10 +198,11 @@ const handlers = {
       const cards = yield* ChiefCards.ChiefCards;
       yield* cards
         .noteMerges(
-          input.pullRequests.map(({ after = [], waitsFor = null, ...note }) => ({
+          input.pullRequests.map(({ after = [], waitsFor = null, afterMerge = null, ...note }) => ({
             ...note,
             after,
             waitsFor,
+            afterMerge,
           })),
         )
         .pipe(Effect.mapError(unavailable));
@@ -253,6 +255,44 @@ const handlers = {
           return { notebook: notebookText(next) };
         }),
       );
+    }),
+  ),
+  t3_jobs: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { caller, threads, scope } = yield* readCaller();
+      if (caller?.staffRole !== "chief" && caller?.staffRole !== "lead")
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Only the Chief of Staff and the leads manage the line. Report to your lead.",
+        });
+      const machine = yield* MachineJobs.MachineJobs;
+      if (input.job !== undefined)
+        yield* machine
+          .act(input.job)
+          .pipe(
+            Effect.mapError(
+              ({ message }) => new OrchestratorMcpFailure({ code: "invalid_request", message }),
+            ),
+          );
+      if (input.hold !== undefined)
+        yield* machine.hold(input.hold).pipe(Effect.mapError(unavailable));
+      const { held, waitsFor, jobs } = yield* machine.list;
+      const shell = yield* threads.getShellSnapshot().pipe(Effect.mapError(unavailable));
+      const titles = new Map(shell.threads.map(({ id, title }) => [id, title]));
+      return {
+        held,
+        waitsFor,
+        jobs: jobs.map(({ id, title, threadId, askedAt, startedAt }) => ({
+          id,
+          title,
+          state: startedAt === null ? ("waiting" as const) : ("running" as const),
+          since: startedAt ?? askedAt,
+          thread:
+            threadId === null
+              ? null
+              : McpInvocationContext.threadLinkFor(scope, threadId, titles.get(threadId) ?? title),
+        })),
+      };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof StaffToolkit.tools>;

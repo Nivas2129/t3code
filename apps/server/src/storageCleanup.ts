@@ -62,6 +62,7 @@ import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
+import { keepIgnoredFiles } from "./keptFiles.ts";
 import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
@@ -1604,6 +1605,14 @@ const make = Effect.gen(function* () {
       });
       return merged.exitCode === 0 ? null : "has commits that are not merged or pushed";
     });
+    /** The last step before removal. Under "tracked-changes" the user wants such files gone. */
+    const keepFiles = (worktreePath: string, rules: WorktreeCleanupRules) =>
+      rules.worktreeKeepWhen === "tracked-changes"
+        ? Effect.succeed({ reason: null, putBack: Effect.void })
+        : keepIgnoredFiles({ git, worktreePath, baseDir: config.baseDir }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+          );
     // The checks a single worktree passes before removal, for one checkout of a task folder.
     const inspectCheckout = Effect.fn("StorageCleanup.inspectCheckout")(
       function* (
@@ -1645,8 +1654,12 @@ const make = Effect.gen(function* () {
           return { keep: submodules.reason, force: submodules.force, bytes };
         const force =
           submodules.force || (yield* nestedGitlinksOnly(checkoutPath, nestedCheckouts));
+        const changed = force
+          ? yield* localChangesReason(checkoutPath, rules, nestedCheckouts)
+          : null;
         return {
-          keep: force ? yield* localChangesReason(checkoutPath, rules, nestedCheckouts) : null,
+          keep:
+            changed ?? (phase === "remove" ? (yield* keepFiles(checkoutPath, rules)).reason : null),
           force,
           allowUntracked: rules.worktreeKeepWhen === "tracked-changes",
           bytes,
@@ -2492,6 +2505,8 @@ const make = Effect.gen(function* () {
             }
             const repository = yield* worktreeRepository(worktreePath);
             const adminDir = yield* worktreeAdminDir(worktreePath);
+            const files = yield* keepFiles(worktreePath, settings);
+            if (files.reason !== null) return keep(files.reason);
             yield* removeLinkedWorktree({
               operation: "StorageCleanup.cleanupGit",
               cwd: repository,
@@ -2501,7 +2516,9 @@ const make = Effect.gen(function* () {
               allowUntracked: settings.worktreeKeepWhen === "tracked-changes",
               execute: git.execute,
               run: cleanupGit,
-            }).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
+            }).pipe(
+              Effect.tapError(() => Effect.andThen(files.putBack, noteLeftover(adminDir, entry))),
+            );
             entries.push({ ...entry, outcome: "removed", reason: sentence(removalReason), bytes });
             yield* gitManager.invalidateStatus(project.workspaceRoot);
             // Preserve branch/path so ProviderTurnStartService can recreate the checkout on resume.

@@ -151,6 +151,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.alliesSubscribe]: AuthOrchestrationOperateScope,
   [WS_METHODS.chiefCardsSubscribe]: AuthOrchestrationOperateScope,
+  [WS_METHODS.machineJobsSubscribe]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnSubscribe]: AuthOrchestrationOperateScope,
   [WS_METHODS.learnSubscribeBoard]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeWidgetsSubscribe]: AuthOrchestrationReadScope,

@@ -2968,6 +2968,7 @@ export function makeClaudeQueryOptions(input: {
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
   readonly staffRole?: ProviderAdapter.ProviderAdapterRuntimePolicy["staffRole"];
+  readonly hostNotes?: ProviderAdapter.ProviderAdapterRuntimePolicy["hostNotes"];
   /** Started by an agent rather than the user. */
   readonly worker?: boolean;
   /** A lead's choices for the workers it starts. */
@@ -3188,6 +3189,7 @@ export function makeClaudeQueryOptions(input: {
             cwd: input.cwd,
             workspace: input.workspace,
             staffRole: input.staffRole,
+            ...(input.hostNotes === undefined ? {} : { hostNotes: input.hostNotes }),
           },
         }) +
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
@@ -3209,16 +3211,20 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.hostNotes !== undefined ||
+    input.onStop !== undefined
       ? {
           hooks: {
-            ...(deviceInstructions || browserInstructions
+            ...(deviceInstructions || browserInstructions || input.hostNotes !== undefined
               ? {
                   SubagentStart: [
                     {
                       hooks: [
                         subagentInstructions(
                           [
+                            ...(input.hostNotes === undefined ? [] : [input.hostNotes]),
                             ...(browserInstructions ? [CLAUDE_BROWSER_INSTRUCTIONS] : []),
                             ...(deviceInstructions
                               ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH]
@@ -5123,6 +5129,21 @@ const CLAUDE_COMMAND_EXIT_CODE = /^(?:Error: )?Exit code (\d{1,9})(?:\n|$)/;
 function claudeCommandExitCode(outputText: string): number | undefined {
   const match = CLAUDE_COMMAND_EXIT_CODE.exec(outputText);
   return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+/**
+ * How a command ended that Claude Code calls successful. One it moved to the background goes on. A
+ * non-zero exit it takes for an answer, such as a search without matches, comes with a note.
+ */
+function claudeCommandEnd(output: unknown): Pick<OrchestrationV2TurnItem, "quietOutcome"> & {
+  readonly exitCode?: number;
+} {
+  if (typeof output !== "object" || output === null) return {};
+  if (typeof Reflect.get(output, "stdout") !== "string") return {};
+  if (Reflect.get(output, "backgroundTaskId") !== undefined) return {};
+  const note: unknown = Reflect.get(output, "returnCodeInterpretation");
+  if (typeof note !== "string") return { exitCode: 0 };
+  return { quietOutcome: /no matches/i.test(note) ? "nothing" : "no" };
 }
 
 // WebFetch's structured result carries the fetched summary in `result` beside HTTP metadata.
@@ -9220,7 +9241,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 : input.classification.normalizedName === "webfetch"
                   ? claudeWebFetchOutputText(input.output)
                   : claudeNativeToolOutputText(input.output);
-          const exitCode =
+          const failedExitCode =
             itemType === "command_execution" && input.status === "failed"
               ? claudeCommandExitCode(outputText)
               : undefined;
@@ -9233,7 +9254,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ...commandDescription(nativeToolInput),
                   ...claudeSavedOutput(input.output),
                   ...(outputText.length === 0 ? {} : { output: outputText }),
-                  ...(exitCode === undefined ? {} : { exitCode }),
+                  ...(failedExitCode === undefined ? {} : { exitCode: failedExitCode }),
+                  ...(input.status === "completed" ? claudeCommandEnd(outputValue) : {}),
                 }
               : itemType === "file_change"
                 ? {
@@ -16639,6 +16661,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.staffRole === undefined
               ? {}
               : { staffRole: turnInput.runtimePolicy.staffRole }),
+            ...(turnInput.runtimePolicy.hostNotes === undefined
+              ? {}
+              : { hostNotes: turnInput.runtimePolicy.hostNotes }),
             attachmentsDir,
             settings: adapterOptions.settings,
             promptSuggestions,

@@ -178,6 +178,7 @@
     "./state/live-wall": "./src/state/liveWall.ts",
     "./state/day-log": "./src/state/dayLog.ts",
     "./state/hand-over": "./src/state/handOverState.ts",
+    "./state/job-board": "./src/state/jobBoard.ts",
     "./state/staff-inbox": "./src/state/staffInbox.ts",
     "./state/thread-inbox": "./src/state/threadInbox.ts",
     "./state/workspace": "./src/state/workspace.ts",

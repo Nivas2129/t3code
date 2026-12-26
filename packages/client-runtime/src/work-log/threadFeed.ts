@@ -603,11 +603,13 @@ function itemStatus(item: OrchestrationV2TurnItem): ThreadFeedActivity["status"]
     return item.status === "completed" ? "success" : "neutral";
   }
   if (!itemIsToolLike(item)) return null;
+  if (item.quietOutcome !== undefined) return "neutral";
   if (item.status === "failed") return "failure";
   return item.status === "completed" ? "success" : "neutral";
 }
 
 function itemLifecycleStatus(item: OrchestrationV2TurnItem): WorkLogToolLifecycleStatus {
+  if (item.quietOutcome !== undefined) return "completed";
   switch (item.status) {
     case "pending":
     case "running":
